@@ -1,5 +1,6 @@
 ﻿using System.Text.Json;
 using System.Text.Json.Serialization;
+using MouseScan.Core.Mouse;
 using MouseScan.Core.Scanning;
 
 namespace MouseScan.Core.Settings;
@@ -17,6 +18,8 @@ public sealed class AppSettings
     public TimingSettings Timing { get; set; } = new();
     public KeyboardSettings Keyboard { get; set; } = new();
     public MouseSettings Mouse { get; set; } = new();
+    public TempoSettings Tempo { get; set; } = new();
+    public MenuSettings Menus { get; set; } = new();
     public FeedbackSettings Feedback { get; set; } = new();
     public GeneralSettings General { get; set; } = new();
     public UpdateSettings Update { get; set; } = new();
@@ -72,6 +75,7 @@ public sealed class AppSettings
     public AppSettings Normalize()
     {
         Switch ??= new(); Timing ??= new(); Keyboard ??= new(); Mouse ??= new();
+        Tempo ??= new(); Menus ??= new();
         Feedback ??= new(); General ??= new(); Update ??= new();
         if (SchemaVersion < CurrentSchema)
         {
@@ -104,7 +108,13 @@ public sealed class AppSettings
         Mouse.ScrollNotches = Math.Clamp(Mouse.ScrollNotches, 1, 12);
         Keyboard.HeightPercent = Math.Clamp(Keyboard.HeightPercent, 20, 70);
         Keyboard.MaxSuggestions = Math.Clamp(Keyboard.MaxSuggestions, 1, 6);
-        Keyboard.CharStepPercent = Math.Clamp(Keyboard.CharStepPercent, 30, 100);
+        Keyboard.CharStepPercent = Math.Clamp(Keyboard.CharStepPercent, TempoSettings.Min, TempoSettings.Max);
+        Tempo.MenuPercent = TempoSettings.Clamp(Tempo.MenuPercent);
+        Tempo.ChoicePercent = TempoSettings.Clamp(Tempo.ChoicePercent);
+        Tempo.ListPercent = TempoSettings.Clamp(Tempo.ListPercent);
+        Tempo.RowPercent = TempoSettings.Clamp(Tempo.RowPercent);
+        Tempo.KeyPercent = TempoSettings.Clamp(Tempo.KeyPercent);
+        Menus.Normalize();
         return this;
     }
 }
@@ -201,6 +211,70 @@ public sealed class MouseSettings
     public int MagnetRadiusPx { get; set; } = 16;
     /// <summary>Scroll-Modus: So weit bewegt ein Schritt die Seite (Rasten des Mausrads, 4 ≈ eine halbe Bildschirmseite).</summary>
     public int ScrollNotches { get; set; } = 4;
+    /// <summary>
+    /// Klick-Auswahl („Halten &amp; Loslassen“): Wer an der zweiten Linie drückt und gleich loslässt, klickt links.
+    /// Wer gedrückt hält, bekommt die Auswahl Linksklick · Rechtsklick · Doppelklick · Ziehen … – Loslassen nimmt.
+    /// </summary>
+    public bool ClickChoice { get; set; } = true;
+    /// <summary>Der Mauszeiger folgt der zweiten Linie – Webseiten und Programme zeigen so, was unter dem Zeiger liegt
+    /// (Hover: Vorschaubilder, Menüs, Bedienleisten von Videos).</summary>
+    public bool HoverFollow { get; set; } = true;
+}
+
+/// <summary>
+/// Tempo je Bereich: wie lange ein Feld markiert bleibt, in Prozent des Scan-Takts (100 = Grundtempo, kleiner = schneller).
+/// Die Buchstaben einer Taste stehen aus älteren Versionen unter <see cref="KeyboardSettings.CharStepPercent"/>,
+/// die Linien unter <see cref="MouseSettings.SweepSeconds"/>.
+/// </summary>
+public sealed class TempoSettings
+{
+    public const int Min = 30, Max = 200;
+    public static int Clamp(int percent) => Math.Clamp(percent, Min, Max);
+
+    /// <summary>Hauptauswahl: Klicken · Scrollen · Schreiben … und die Auswahl im Scroll-Modus.</summary>
+    public int MenuPercent { get; set; } = 100;
+    /// <summary>Klick-Auswahl an der zweiten Linie: Linksklick · Rechtsklick · Doppelklick …</summary>
+    public int ChoicePercent { get; set; } = 100;
+    /// <summary>Listen, die von selbst laufen: „Mehr …“, Fenster, Programme, Befehle und Wörter beim Schreiben.</summary>
+    public int ListPercent { get; set; } = 100;
+    /// <summary>Tastatur: die Farbzeilen.</summary>
+    public int RowPercent { get; set; } = 100;
+    /// <summary>Tastatur: die Tasten einer Zeile.</summary>
+    public int KeyPercent { get; set; } = 100;
+}
+
+/// <summary>
+/// Welche Einträge die Menüs zeigen und in welcher Reihenfolge (Kennungen aus <see cref="MenuCatalog"/>).
+/// Fest sind nur: „Klicken“ als erstes Feld der Hauptauswahl, „Mehr …“ als letztes und „Linksklick“ als erstes
+/// Feld der Klick-Auswahl – damit kurzes Tippen immer dasselbe bedeutet.
+/// </summary>
+public sealed class MenuSettings
+{
+    public const int MaxMain = 9, MaxMore = 14, MaxChoice = 6;
+
+    /// <summary>Hauptauswahl im Klick-Modus (läuft beim Halten).</summary>
+    public List<string> Main { get; set; } = MenuCatalog.DefaultMain.ToList();
+    /// <summary>„Mehr …“ (läuft von selbst).</summary>
+    public List<string> More { get; set; } = MenuCatalog.DefaultMore.ToList();
+    /// <summary>Klick-Auswahl nach „Linksklick“.</summary>
+    public List<string> Choice { get; set; } = MenuCatalog.DefaultChoice.ToList();
+
+    /// <summary>Unbekannte und doppelte Einträge entfernen; die Einrichtung bleibt immer erreichbar.</summary>
+    public void Normalize()
+    {
+        Main = Clean(Main, MenuCatalog.DefaultMain, MenuCatalog.IsAction, MaxMain);
+        More = Clean(More, MenuCatalog.DefaultMore, MenuCatalog.IsAction, MaxMore).Where(id => !Main.Contains(id)).ToList();
+        Choice = Clean(Choice, MenuCatalog.DefaultChoice, MenuCatalog.IsClick, MaxChoice);
+        // Ohne „Einrichten“ ließe sich mit dem Taster nichts mehr zurückstellen.
+        if (!Main.Contains(MenuCatalog.Setup) && !More.Contains(MenuCatalog.Setup))
+        {
+            if (More.Count >= MaxMore) More.RemoveAt(More.Count - 1);
+            More.Add(MenuCatalog.Setup);
+        }
+    }
+
+    private static List<string> Clean(List<string>? ids, IReadOnlyList<string> fallback, Func<string, bool> known, int max) =>
+        (ids ?? fallback.ToList()).Where(id => id != null && known(id)).Distinct().Take(max).ToList();
 }
 
 public sealed class FeedbackSettings

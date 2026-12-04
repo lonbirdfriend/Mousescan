@@ -3,6 +3,11 @@
 Ziel: Menschen mit schweren Körperbehinderungen bedienen den **ganzen Windows-PC mit einem einzigen Taster**.
 Verfügbare Signale: *gedrückt*, *losgelassen* und die Dauer dazwischen.
 
+Mouse Scan ist assistive Software. Es geht um den Abbau von Barrieren: selbst surfen, schreiben, Videos schauen, ohne
+dass jemand anderes die Maus führt. Die Software ist so aufgebaut, dass sie möglichst einfach zu bedienen ist und
+zugleich die Möglichkeit bietet, den PC mit nur einer Taste so effizient wie möglich zu bedienen – einfach ist der
+Standard, Effizienz kommt durch Anpassung dazu (Tempo je Bereich, eigene Menüs), nie durch versteckte Gesten.
+
 Dieses Dokument fasst Recherche, Designentscheidungen und offene Punkte zusammen. Nach zwei Iterationen mit
 unabhängigem Usability-Review folgte ein Praxistest, der zu einer deutlichen Vereinfachung führte: zwei statt vier
 Bedienarten, Linien-Scan als Hauptweg zum Klicken, kürzere Menüs. Maßstab: Auch ältere Menschen sollen ohne lange
@@ -56,13 +61,15 @@ Quellen: [OptiKey](https://github.com/OptiKey/OptiKey) ·
    einem Moduswechsel wird das folgende Loslassen verschluckt.
 3. **Das Wichtigste zuerst, wenig Auswahl.** Kurz tippen macht in jedem Modus das Häufigste: klicken, ein Stück
    weiterscrollen, Befehle öffnen. Die Menüs enthalten nur, was im Alltag gebraucht wird; Seltenes liegt unter „Mehr …“.
-4. **Feste Reihenfolgen.** Positionen ändern sich nicht – Rhythmus und Gewöhnung zählen mehr als ein theoretisch
-   kürzerer Weg. Die Zeile mit den Wortvorschlägen ist deshalb immer da (auch wenn gerade nichts passt), damit die
-   Farbzeilen ihre Zeiten behalten.
+4. **Feste Reihenfolgen.** Positionen ändern sich nie von selbst – Rhythmus und Gewöhnung zählen mehr als ein
+   theoretisch kürzerer Weg. Die Zeile mit den Wortvorschlägen ist deshalb immer da (auch wenn gerade nichts passt),
+   damit die Farbzeilen ihre Zeiten behalten. Wer die Reihenfolge ändern will, legt sie selbst fest (Abschnitt 4,
+   „Eigene Menüs“) – danach bleibt sie wieder, wie sie ist.
 5. **Farbe nie allein.** Jede Wortampel-Zeile hat Farbe **und** Form (● ▲ ■ ◆) **und** Position/Nummer.
 6. **Nichts verdecken.** Die Leiste meldet sich als Windows-AppBar an; maximierte Fenster rücken darüber.
 7. **Die Leiste sagt, was zu tun ist.** Beim Linien-Scan steht groß da, was gerade passiert und was Drücken bewirkt.
-8. **Selbst einrichten können.** Die Einrichtung (Taster, Tempo, Bedienart) läuft komplett über den einen Taster.
+8. **Selbst einrichten können.** Die Einrichtung (Taster, Tempo je Bereich, Menüs, Bedienart) läuft komplett über
+   den einen Taster.
    Betreuende sind Nutzer zweiter Ordnung: Ein-Klick-Installation, Pause, die von selbst endet, Einstellungsfenster
    für die Feinheiten.
 
@@ -125,7 +132,22 @@ unterschiedlich lang und unzuverlässig; er wurde entfernt.)
    war im Praxistest irritierender als die eigene Reaktionszeit). War sie schon zu weit: Taster gedrückt halten –
    nach einer halben Sekunde läuft sie langsam dorthin zurück, wo sie herkam; Loslassen übernimmt.
    Sehr langes Halten bricht ab („Loslassen bricht jetzt ab“).
-3. Eine waagerechte Linie läuft nach unten. **Drücken** – es wird sofort geklickt. Kein Bestätigungsmenü.
+3. Eine waagerechte Linie läuft nach unten. **Drücken** – es wird geklickt. Kein Bestätigungsmenü, kein zweiter Druck.
+
+**Klick-Auswahl („Halten & Loslassen“):** Die Art des Klicks wird im Moment des Klicks entschieden, nicht vorher im
+Menü. Der Druck an der zweiten Linie hält sie an; wer gleich loslässt, klickt links. Wer **gedrückt hält**, sieht
+*Linksklick · Rechtsklick · Doppelklick · Ziehen · Zeigen* laufen – in der Leiste und als Schild direkt am Ziel, damit
+der Blick dort bleiben kann – und lässt los, wenn das Richtige leuchtet. Das ist dieselbe Regel wie überall (Halten
+lässt laufen, Loslassen nimmt), also nichts Neues zum Lernen. „Linksklick“ bleibt eine volle Feldlänge stehen: kurzes
+Tippen und ruhiges Loslassen bedeuten dasselbe. Am Ende steht „✕ nicht klicken“. „Ziehen“ nimmt die Stelle als Start
+und lässt die Linien noch einmal für das Ziel laufen. Dafür entfällt an der zweiten Linie das langsame Zurücklaufen
+(an der ersten bleibt es); wer es lieber behält, schaltet die Klick-Auswahl aus oder nimmt „Neu zielen“ in die
+Auswahl auf. Bei „Nur Tippen“ klickt der Druck wie bisher sofort – ein Menü nach jedem Klick wäre dort ein Druck mehr.
+
+**Hover:** Während die zweite Linie läuft, folgt ihr der echte Mauszeiger (am Ziel-Magneten: auf die umrahmte
+Bedienfläche). Webseiten und Programme reagieren darauf wie auf eine Maus: Vorschaubilder, aufklappende Menüs, die
+Bedienleiste eines Videos. Solche Inhalte sind sonst nur mit Mausbewegung erreichbar – eine Barriere, die damit
+entfällt. „Zeigen“ lässt den Zeiger am Ziel stehen, ohne zu klicken. Abschaltbar.
 
 Die Linien liegen **über allem** – auch über der eigenen Leiste und der Taskleiste. So ist die Linie die ganze Zeit
 zu sehen, und der Moment zum Drücken lässt sich besser abpassen.
@@ -135,9 +157,24 @@ Eingabefelder des aktiven Fensters. Liegt eines davon höchstens 16 px neben dem
 und beim Drücken sicher getroffen. Große Flächen (ganze Seiten, Listen) ziehen nicht an. Meldet ein Programm nichts,
 wird einfach der gewählte Punkt geklickt – der Magnet ist eine Hilfe, keine Voraussetzung.
 
-**Menü (Taster halten, loslassen nimmt):** Klicken · Scrollen · Schreiben · Seite zurück · Doppelklick ·
+**Menü (Taster halten, loslassen nimmt), Standard:** Klicken · Scrollen · Schreiben · Seite zurück · Doppelklick ·
 Rechtsklick · Mehr … – **Mehr (läuft von selbst, Drücken nimmt):** Ziehen · Fenster wechseln · Programme · Esc ·
 Fenster schließen · Ausblenden · Einrichten.
+
+**Eigene Menüs:** Hauptauswahl, „Mehr …“ und Klick-Auswahl stehen als Listen in den Einstellungen. Jede Person kann
+die Reihenfolge ändern, Einträge herausnehmen und neue aus einem Katalog aufnehmen (`MenuCatalog`: jeder Eintrag mit
+Beschreibung in einfachen Worten – Seite vor, Neu laden, Tabs, Vollbild, Wiedergabe, Lauter/Leiser, Größer/Kleiner,
+Enter, Kopieren/Einfügen, Mittelklick …). Fest sind nur „Klicken“ vorn, „Mehr …“ am Ende und „Linksklick“ vorn in der
+Klick-Auswahl – kurz tippen bedeutet immer dasselbe. „Einrichten“ lässt sich verschieben, aber nie entfernen; eine
+beschädigte Einstellung wird beim Laden repariert. Einträge wie Lauter oder Größer bleiben nach dem Auslösen
+markiert (noch einmal drücken oder halten stellt weiter).
+
+**Tempo je Bereich:** Ein gemeinsames Grundtempo (Scan-Takt) und dazu ein Faktor je Bereich – Hauptauswahl,
+Klick-Auswahl, Listen, Tastatur-Zeilen, Tasten, Buchstaben; die Linien haben ihre eigene Durchlaufzeit. Eingestellt
+wird nicht über Zahlen, sondern über das Erleben: Eine Vorschau läuft im aktuellen Tempo, „Schneller“/„Langsamer“
+ändern es stufenweise, „Passt so“ übernimmt. Der frühere Reaktionstest ist entfallen – wie schnell jemand auf ein
+aufleuchtendes Feld drückt, sagt wenig darüber, welches Tempo sich beim Auswählen in einem Menü oder beim Abpassen
+einer Linie gut anfühlt, und es ist je Bereich verschieden.
 
 - **Doppelklick/Rechtsklick/Ziehen** starten den Linien-Scan und gelten nur für den nächsten Klick.
 - **Nach einem Klick in ein Eingabefeld** öffnet sich die Wortampel von selbst – aber nur, wenn der Klickpunkt
@@ -244,10 +281,10 @@ Farben weiter.
 - **Betreuungs-Kürzel** nur mit der *linken* Alt-Taste (AltGr+E = „€“ löst nichts aus).
 - **Pause** endet automatisch; offene Einstellungen schließen sich nach 10 min ohne Eingabe.
 - Eingangsfilter wertet gebündelt ankommende Flanken korrekt (kein verlorener Druck, wenn die Oberfläche kurz hängt).
-- Nach Abbruch von Einstellungen/Reaktionstest gilt wieder der gespeicherte Taster; in offenen Dialogen löst der Taster keine Knöpfe aus.
-- Kernlogik automatisch getestet (86 Tests: Navigator, beide Bedienarten, Linien-Scan, Scroll-Modus, Ziel-Magnet,
-  Wortvorhersage, Ausblenden, Einrichtung per Taster, Autostart-Regel,
-  Einstellungs-Migration). Alte Einstellungsdateien werden übernommen – Taster und Tempo bleiben erhalten.
+- Nach Abbruch der Einstellungen gilt wieder der gespeicherte Taster; in offenen Dialogen löst der Taster keine Knöpfe aus.
+- Kernlogik automatisch getestet (103 Tests: Navigator, beide Bedienarten, Linien-Scan, Klick-Auswahl, Hover,
+  Scroll-Modus, Ziel-Magnet, eigene Menüs, Tempo je Bereich, Wortvorhersage, Ausblenden, Einrichtung per Taster,
+  Autostart-Regel, Einstellungs-Migration). Alte Einstellungsdateien werden übernommen – Taster und Tempo bleiben erhalten.
 - Die oberste Ebene wird bei jedem Öffnen frisch aufgebaut – Anzeige, Ansage und Auswahl der Wortvorschläge
   stimmen immer überein.
 
@@ -255,11 +292,15 @@ Farben weiter.
 
 - **Ein Klick:** `MouseScan-win-Setup.exe` (Velopack) installiert ohne Adminrechte nach `%LOCALAPPDATA%\MouseScan`,
   legt Verknüpfungen an und startet. Eigenständig (.NET ist enthalten).
-- **Einrichtung per Taster:** ① Taster zweimal drücken (das zweite Drücken bestätigt – ein Zufallstreffer wird so
-  nicht zum Taster). ② Tempo: Langsam · Mittel · Schnell · Messen (Reaktionstest, sechs Durchgänge) · Anderer Taster.
-  ③ Bedienart. ④ Start mit Windows. Die Auswahl läuft bewusst langsam von selbst (mindestens 2 s je Feld), Drücken
-  nimmt, was leuchtet; Anklicken mit der Maus geht auch. Warnung, wenn eine normale Taste (Leertaste/Enter) als
-  Taster eingelernt wird. Jederzeit wieder erreichbar über „Mehr … → Einrichten“ oder das Symbol im Infobereich.
+- **Einrichtung per Taster, erster Start:** ① Taster zweimal drücken (das zweite Drücken bestätigt – ein
+  Zufallstreffer wird so nicht zum Taster). ② Grundtempo: Langsam · Mittel · Schnell. ③ Bedienart. ④ Start mit
+  Windows. Die Auswahl läuft bewusst langsam von selbst (mindestens 2 s je Feld), Drücken nimmt, was leuchtet;
+  Anklicken mit der Maus geht auch. Warnung, wenn eine normale Taste (Leertaste/Enter) als Taster eingelernt wird.
+- **Einrichtung per Taster, später** („Mehr … → Einrichten“): eine Übersicht – Tempo (je Bereich, mit Vorschau) ·
+  Menüs (verschieben, herausnehmen, hinzufügen) · Bedienung · Klicken (Klick-Auswahl, Hover, Ziel-Magnet) · Start mit
+  Windows · Anderer Taster · Fertig · Abbrechen. Lange Listen werden in Seiten geteilt („Weitere …“); „Zurück“ steht
+  auf jeder Seite. Nach „Schneller“ oder „Nach vorn“ bleibt die Markierung auf dem Feld – noch einmal drücken stellt
+  weiter. Gespeichert wird erst mit „Fertig“.
 - **Autostart:** Eintrag im „Run“-Schlüssel des Benutzers (keine Adminrechte), gesetzt in der Einrichtung oder den
   Einstellungen, entfernt bei der Deinstallation. Beim Start wird er abgeglichen: Die installierte Version übernimmt
   ihn von einer anderen Kopie, eine Entwicklungs- oder USB-Kopie nimmt ihn der Installation nicht weg, ein Eintrag
@@ -287,7 +328,9 @@ Farben weiter.
 | Sperrbildschirm, Strg+Alt+Entf | für keine App bedienbar | Windows-Anmeldung per Hello/Autologin mit Betreuenden abwägen |
 | Mehrere Monitore | nur Hauptbildschirm | Linien-Scan je Monitor |
 | Dicht gepackte Links (Listen, Menüs) | Ziel-Magnet nimmt das nächstgelegene Ziel im Umkreis von 16 px | optionale Lupe für die zweite Linie |
-| Timing-Einstellung | Presets + **Reaktionstest** (6 Messungen → Takt, Startfeld, Reaktionsausgleich, Wiederholsperre) | Halte-/Loslass-Fähigkeit mitmessen und Bedienart vorschlagen |
+| Timing-Einstellung | Grundtempo (Presets) + **Tempo je Bereich** mit laufender Vorschau | aus dem Gebrauch lernen (häufiges Danebengreifen → langsamer anbieten) |
+| Klick-Auswahl bei „Nur Tippen“ | Drücken klickt sofort; Doppel-/Rechtsklick über das Menü | optional: Auswahl läuft nach dem Anhalten von selbst |
+| Eigene Menüeinträge | Auswahl aus festem Katalog | frei belegbare Tastenkombinationen und Programme |
 | Wortvorhersage | Präfix-basiert | Folgewort-Vorhersage, Satzbausteine |
 | Sprachausgabe | liest Elemente vor | Takt wartet auf Ende der Ansage |
 | Profile | eine Einstellung | Export/Import, mehrere Profile (z. B. Tagesform) |

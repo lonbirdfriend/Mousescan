@@ -81,16 +81,38 @@ internal static class Screenshots
             for (int t = 200; t <= 2000; t += 20) app.Tick(Ms(t));
             Dock(app, s, Ms(2000), $"klicken-linie{suffix}.png", "", keyboard: false, dir);
 
+            // Klick-Auswahl: an der zweiten Linie gedrückt gehalten – „Rechtsklick“ leuchtet
+            app.Desktop.OnDown(Ms(2000)); app.Desktop.OnUp(Ms(2100));
+            for (int t = 2100; t <= 4000; t += 20) app.Tick(Ms(t));
+            app.Desktop.OnDown(Ms(4000));
+            for (int t = 4000; t <= 6000; t += 20) app.Tick(Ms(t));
+            Dock(app, s, Ms(6000), $"klick-auswahl{suffix}.png", "", keyboard: false, dir);
+
             if (theme == ThemeKind.Dark)
             {
                 var hub = new SwitchInputHub(s, Application.Current.Dispatcher);
                 var fr = new FirstRunWindow(s.Clone(), hub, null, switchKnown: false, () => TimeSpan.Zero, _ => { }, () => { });
                 Save(fr, 960, 700, Path.Combine(dir, "einrichtung-taster.png"));
-                fr = new FirstRunWindow(s.Clone(), hub, null, switchKnown: true, () => TimeSpan.FromSeconds(5), _ => { }, () => { });
-                fr.Wizard.Tick(TimeSpan.FromSeconds(5));
-                Save(fr, 960, 700, Path.Combine(dir, "einrichtung-tempo.png"));
+                // Mit dem Taster geöffnet: Übersicht · Tempo eines Bereichs (mit Vorschau) · ein Menü anpassen
+                FirstRunWindow Setup(params string[] path)
+                {
+                    var w = new FirstRunWindow(s.Clone(), hub, null, switchKnown: true, () => TimeSpan.FromSeconds(5), _ => { }, () => { });
+                    foreach (var id in path)
+                        w.Wizard.Choose(w.Wizard.Options.ToList().FindIndex(o => o.Id == id), TimeSpan.Zero);
+                    w.Wizard.Tick(TimeSpan.FromSeconds(5));
+                    return w;
+                }
+                Save(Setup(), 960, 700, Path.Combine(dir, "einrichtung-uebersicht.png"));
+                Save(Setup("tempo", "menu"), 960, 700, Path.Combine(dir, "einrichtung-tempo.png"));
+                Save(Setup("menus", "main"), 960, 700, Path.Combine(dir, "einrichtung-menue.png"));
                 var sw = new SettingsWindow(s.Clone(), LayoutStore.LoadAll(null), hub, _ => { });
                 Save(sw, 820, 720, Path.Combine(dir, "einstellungen.png"));
+                foreach (var (tab, name) in new[] { (1, "tempo"), (3, "klicken"), (4, "menues") })
+                {
+                    sw = new SettingsWindow(s.Clone(), LayoutStore.LoadAll(null), hub, _ => { });
+                    ((System.Windows.Controls.DockPanel)sw.Content).Children.OfType<System.Windows.Controls.TabControl>().First().SelectedIndex = tab;
+                    Save(sw, 820, 900, Path.Combine(dir, $"einstellungen-{name}.png"));
+                }
             }
         }
     }

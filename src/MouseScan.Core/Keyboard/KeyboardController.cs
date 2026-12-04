@@ -141,7 +141,7 @@ public sealed class KeyboardController
         if (Nav.IsOpen) { Nav.OnDown(now); return; }
         // Halten & Loslassen: Feld 0 („Befehle“) bleibt nur kurz markiert – wer kurz tippt, öffnet die Befehle.
         Nav.Open(RootItems(), now, held: true, RowsRootTag.I, RootItems,
-            firstStepMs: HoldStyle ? Settings.Timing.TapMaxMs : null);
+            firstStepMs: HoldStyle ? Settings.Timing.TapMaxMs : null, stepFactor: Settings.Tempo.RowPercent / 100.0);
     }
 
     public void OnUp(TimeSpan now)
@@ -179,6 +179,7 @@ public sealed class KeyboardController
             new()
             {
                 Label = "Befehle", Speak = "Befehle", Color = "#64748B", Tag = CommandsRowTag.I,
+                ChildStepFactor = ListFactor,
                 Children = () => CommandItems(CommandMenu.Items),
             },
         };
@@ -186,7 +187,7 @@ public sealed class KeyboardController
         if (Settings.Keyboard.WordPrediction)
             items.Add(new ScanItem
             {
-                Label = "Wörter", Color = "#2563EB", Tag = SuggestionsRowTag.I,
+                Label = "Wörter", Color = "#2563EB", Tag = SuggestionsRowTag.I, ChildStepFactor = ListFactor,
                 Speak = snapshot.Count > 0 ? "Wörter: " + string.Join(", ", snapshot) : "keine Wörter",
                 Children = () => snapshot.Select((w, i) => new ScanItem
                 {
@@ -202,12 +203,15 @@ public sealed class KeyboardController
             items.Add(new ScanItem
             {
                 Label = lr.Name, Color = lr.Color, Tag = new RowTag(row),
+                ChildStepFactor = Settings.Tempo.KeyPercent / 100.0,
                 Speak = lr.Name + ": " + string.Join(" ", lr.Keys.SelectMany(k => k.Chars).Take(12)),
                 Children = () => KeyItems(row),
             });
         }
         return items;
     }
+
+    private double ListFactor => Settings.Tempo.ListPercent / 100.0;
 
     private IReadOnlyList<ScanItem> KeyItems(int row)
     {
@@ -253,7 +257,7 @@ public sealed class KeyboardController
             MenuActionKind.Text => new ScanItem { Label = m.Label, Speak = m.Speak, Tag = tag, After = after, Execute = () => TypeString(m.Text!) },
             MenuActionKind.Command => new ScanItem { Label = m.Label, Speak = m.Speak, Tag = tag, After = after, Repeat = m.Repeat, RepeatLimit = m.RepeatLimit, Execute = () => ExecCommand(m.Command) },
             MenuActionKind.Shift => new ScanItem { Label = m.Label, Speak = m.Speak, Tag = tag, After = AfterAction.Root, Execute = () => { _shift = !_shift; UpdateSuggestions(); } },
-            MenuActionKind.SubMenu => new ScanItem { Label = m.Label, Speak = m.Speak, Tag = tag, Children = () => CommandItems(m.Children!, inSub: true) },
+            MenuActionKind.SubMenu => new ScanItem { Label = m.Label, Speak = m.Speak, Tag = tag, ChildStepFactor = ListFactor, Children = () => CommandItems(m.Children!, inSub: true) },
             MenuActionKind.SwitchToMouse => new ScanItem { Label = m.Label, Speak = m.Speak, Tag = tag, Execute = () => { Nav.Close(); SwitchToMouseRequested?.Invoke(); } },
             MenuActionKind.Sleep => new ScanItem { Label = m.Label, Speak = m.Speak, Tag = tag, Execute = () => { Nav.Close(); SleepRequested?.Invoke(); } },
             _ => new ScanItem { Label = m.Label, Speak = m.Speak, Tag = tag, Execute = () => Nav.Close() },

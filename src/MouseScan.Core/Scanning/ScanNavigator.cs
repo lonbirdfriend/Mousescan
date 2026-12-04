@@ -125,6 +125,7 @@ public sealed class ScanNavigator
     private bool _repeatExhausted;
     private Func<IReadOnlyList<ScanItem>>? _rootProvider;
     private bool _holdRootOnly;
+    private double _rootFactor = 1;
 
     /// <summary>Wiederholen endet spätestens nach dieser Zeit pro Halten.</summary>
     public const int MaxRepeatMs = 10000;
@@ -170,10 +171,14 @@ public sealed class ScanNavigator
     /// <param name="holdRootOnly">Nur die oberste Ebene läuft beim Halten. Alle Ebenen darunter laufen von selbst –
     /// wird eine davon bei gedrücktem Taster geöffnet, startet sie erst nach dem Loslassen (Listen mit Fenstern
     /// und Programmen: in Ruhe lesen, Drücken nimmt).</param>
+    /// <param name="stepFactor">Tempo der obersten Ebene als Anteil des Scan-Takts (Ebenen darunter:
+    /// <see cref="ScanItem.ChildStepFactor"/>).</param>
     public void Open(IReadOnlyList<ScanItem> items, TimeSpan now, bool held, object? rootTag = null,
-        Func<IReadOnlyList<ScanItem>>? rootProvider = null, int? firstStepMs = null, bool holdRootOnly = false)
+        Func<IReadOnlyList<ScanItem>>? rootProvider = null, int? firstStepMs = null, bool holdRootOnly = false,
+        double stepFactor = 1)
     {
         _holdRootOnly = holdRootOnly;
+        _rootFactor = stepFactor;
         _generation++;
         _levels.Clear();
         _repeat = null;
@@ -446,8 +451,8 @@ public sealed class ScanNavigator
             Owner = owner,
             Held = held,
             Waiting = waiting,
-            StepFactor = owner?.ChildStepFactor ?? 1,
-            Ring = NewRing(list.Count, now, held, firstStepMs, owner?.ChildStepFactor ?? 1),
+            StepFactor = owner?.ChildStepFactor ?? _rootFactor,
+            Ring = NewRing(list.Count, now, held, firstStepMs, owner?.ChildStepFactor ?? _rootFactor),
         };
         _levels.Add(level);
         State = NavState.Scanning;
@@ -495,7 +500,7 @@ public sealed class ScanNavigator
             : Ring.StartingAt(items.Count, now, Math.Max(0, hi), old.Ring.StepMs, old.Ring.FirstStepMs, old.Held ? 1 : Tm.Loops);
         _levels[0] = new ScanLevel
         {
-            Items = items, Owner = null, Held = old.Held, Highlight = hi,
+            Items = items, Owner = null, Held = old.Held, Highlight = hi, StepFactor = old.StepFactor,
             StepStart = old.StepStart, StepDurationMs = old.StepDurationMs, Ring = ring,
         };
         Changed?.Invoke();

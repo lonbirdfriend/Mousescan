@@ -35,6 +35,10 @@ internal sealed class FirstRunWindow : Window
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(30) };
     private Border? _stepBar;
     private FrameworkElement? _stepHost;
+    private readonly List<Border> _previewChips = new();
+    private Border? _previewLine;
+    private FrameworkElement? _previewHost;
+    private int _previewShown = -1;
     private bool _learning;
     private bool _done;
     private DateTime _lastActivity = DateTime.Now;
@@ -120,6 +124,7 @@ internal sealed class FirstRunWindow : Window
         _wizard.Tick(_clock());
         if (_stepBar != null && _stepHost != null)
             _stepBar.Width = Math.Max(0, _stepHost.ActualWidth - 28) * _wizard.StepProgress(_clock());
+        UpdatePreview();
 
         // Bleibt die Einrichtung 15 Minuten unberührt, endet sie von selbst – niemand bleibt darin hängen.
         // Ein schon bestätigter Taster und die bisherige Auswahl werden übernommen.
@@ -179,8 +184,12 @@ internal sealed class FirstRunWindow : Window
     {
         _stepBar = null;
         _stepHost = null;
+        _previewChips.Clear();
+        _previewLine = null;
+        _previewHost = null;
+        _previewShown = -1;
         var (n, of) = _wizard.Progress;
-        _stepLabel.Text = _wizard.Step == SetupStep.Done ? "" : $"Schritt {n} von {of}";
+        _stepLabel.Text = of == 0 ? "" : $"Schritt {n} von {of}";
         _title.Text = _wizard.Title;
         _text.Text = _wizard.Text;
         _body.Children.Clear();
@@ -191,10 +200,18 @@ internal sealed class FirstRunWindow : Window
                 _body.Children.Add(SwitchPanel());
                 _foot.Text = "Die linke Maustaste, Tab und Esc werden nicht eingelernt – sie bleiben für helfende Personen frei.";
                 break;
-            case SetupStep.Measure:
-                _body.Children.Add(MeasurePanel());
-                _foot.Text = "Bitte erst drücken, wenn das Feld grün ist.";
+            case SetupStep.TempoTune when _wizard.TuneArea is { } area:
+            {
+                var panel = new DockPanel();
+                var preview = PreviewPanel(area);
+                DockPanel.SetDock(preview, Dock.Top);
+                panel.Children.Add(preview);
+                panel.Children.Add(OptionsPanel());
+                _body.Children.Add(panel);
+                _foot.Text = "Die Vorschau oben zeigt das Tempo. Unten läuft die Auswahl ruhig weiter – Taster drücken, wenn das Richtige leuchtet.";
+                UpdatePreview();
                 break;
+            }
             default:
                 _body.Children.Add(OptionsPanel());
                 _foot.Text = "Die Markierung läuft von selbst. Taster drücken, wenn das Richtige leuchtet. (Anklicken mit der Maus geht auch.)";
@@ -223,44 +240,91 @@ internal sealed class FirstRunWindow : Window
         return panel;
     }
 
-    private UIElement MeasurePanel()
+    /// <summary>Vorschau fürs Tempo eines Bereichs: Die Markierung (bzw. die Linie) läuft genau so schnell wie später.</summary>
+    private UIElement PreviewPanel(TempoArea area)
     {
-        var big = new TextBlock
+        var box = new Border
         {
-            Text = _wizard.Green ? "JETZT!" : _wizard.TooEarly ? "zu früh – warten …" : "warten …",
-            FontSize = 60, FontWeight = FontWeights.Bold, Foreground = Brushes.White,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            CornerRadius = new CornerRadius(16), Background = Slate, Height = 96, Margin = new Thickness(0, 0, 0, 10),
+            Padding = new Thickness(12, 10, 12, 10), ClipToBounds = true,
         };
-        var count = new TextBlock
+        if (area.IsLines)
         {
-            Text = $"{Math.Min(_wizard.TrialsDone + 1, Calibration.Trials)} von {Calibration.Trials}",
-            FontSize = 22, Foreground = Brushes.White, Opacity = 0.85, Margin = new Thickness(0, 0, 24, 16),
-            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
-        };
-        var grid = new Grid();
-        grid.Children.Add(big);
-        grid.Children.Add(count);
-        return new Border { CornerRadius = new CornerRadius(24), Background = _wizard.Green ? Green : Slate, Child = grid, MinHeight = 220 };
+            var canvas = new Grid();
+            _previewLine = new Border { Width = 8, Background = Brushes.White, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(3) };
+            canvas.Children.Add(_previewLine);
+            _previewHost = canvas;
+            box.Child = canvas;
+            return box;
+        }
+        var row = new UniformGrid { Rows = 1 };
+        foreach (var label in area.Sample)
+        {
+            var chip = new Border
+            {
+                Margin = new Thickness(4), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(3),
+                Child = new TextBlock
+                {
+                    Text = label, FontSize = 22, FontWeight = FontWeights.SemiBold,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                },
+            };
+            _previewChips.Add(chip);
+            row.Children.Add(chip);
+        }
+        box.Child = row;
+        return box;
+    }
+
+    private void UpdatePreview()
+    {
+        if (_wizard.TuneArea is not { } area) return;
+        double e = Math.Max(0, (_clock() - _wizard.PreviewStart).TotalMilliseconds);
+        if (_previewLine != null && _previewHost != null)
+        {
+            // Die Linie braucht für den Streifen so lange wie später für den ganzen Bildschirm – hin und zurück.
+            // Direkt nach dem Neuaufbau ist die Breite noch nicht gemessen – dann zählt die des Fensterinhalts.
+            double host = _previewHost.ActualWidth > 0 ? _previewHost.ActualWidth : _body.ActualWidth - 24;
+            double w = Math.Max(1, host - _previewLine.Width);
+            double u = e / (_wizard.Settings.Mouse.SweepSeconds * 1000.0) % 2;
+            _previewLine.Margin = new Thickness((u <= 1 ? u : 2 - u) * w, 0, 0, 0);
+            return;
+        }
+        if (_previewChips.Count == 0) return;
+        int idx = (int)(e / area.StepMs(_wizard.Settings)) % _previewChips.Count;
+        if (idx == _previewShown) return;
+        _previewShown = idx;
+        for (int i = 0; i < _previewChips.Count; i++)
+        {
+            bool hi = i == idx;
+            var chip = _previewChips[i];
+            chip.Background = hi ? Brushes.White : Brushes.Transparent;
+            chip.BorderBrush = hi ? Blue : Ui.Brush("#FF6B7280");
+            ((TextBlock)chip.Child).Foreground = hi ? Ink : Brushes.White;
+        }
     }
 
     private UIElement OptionsPanel()
     {
         var list = new UniformGrid { Columns = 1 };
+        // Viele Felder (lange Listen): etwas kompakter, damit alle ohne Scrollen auf die Seite passen.
+        bool compact = _wizard.Options.Count > 6;
         for (int i = 0; i < _wizard.Options.Count; i++)
-            list.Children.Add(OptionCard(_wizard.Options[i], i, i == _wizard.Highlight));
+            list.Children.Add(OptionCard(_wizard.Options[i], i, i == _wizard.Highlight, compact));
         return list;
     }
 
     /// <summary>Markiert: dunkle Fläche, weiße Schrift, Ablaufbalken – auch ohne Farbsehen eindeutig.</summary>
-    private UIElement OptionCard(SetupOption o, int index, bool hi)
+    private UIElement OptionCard(SetupOption o, int index, bool hi, bool compact)
     {
-        var title = new TextBlock { Text = o.Title, FontSize = 26, FontWeight = FontWeights.Bold, Foreground = hi ? Brushes.White : Ink, VerticalAlignment = VerticalAlignment.Center, MinWidth = 250 };
+        var title = new TextBlock { Text = o.Title, FontSize = compact ? 22 : 26, FontWeight = FontWeights.Bold, Foreground = hi ? Brushes.White : Ink, VerticalAlignment = VerticalAlignment.Center, MinWidth = 250 };
         var text = new TextBlock
         {
-            Text = o.Text + (o.Current ? "   ·   aktuell eingestellt" : ""), FontSize = 16, TextWrapping = TextWrapping.Wrap,
+            Text = o.Text + (o.Current ? "   ·   aktuell eingestellt" : ""), FontSize = compact ? 14 : 16, TextWrapping = TextWrapping.Wrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
             Foreground = hi ? Brushes.White : Dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 0, 0),
         };
-        var row = new DockPanel { Margin = new Thickness(22, 6, 22, 6) };
+        var row = new DockPanel { Margin = new Thickness(22, compact ? 2 : 6, 22, compact ? 2 : 6) };
         DockPanel.SetDock(title, Dock.Left);
         row.Children.Add(title);
         row.Children.Add(text);
@@ -269,7 +333,7 @@ internal sealed class FirstRunWindow : Window
         grid.Children.Add(row);
         var card = new Border
         {
-            Margin = new Thickness(0, 4, 0, 4), CornerRadius = new CornerRadius(16), MinHeight = 62,
+            Margin = new Thickness(0, compact ? 3 : 4, 0, compact ? 3 : 4), CornerRadius = new CornerRadius(compact ? 12 : 16), MinHeight = compact ? 44 : 62,
             Background = hi ? Ink : Soft, BorderBrush = hi ? Blue : Line, BorderThickness = new Thickness(hi ? 4 : 1),
             Child = grid, Cursor = Cursors.Hand,
         };
@@ -278,7 +342,7 @@ internal sealed class FirstRunWindow : Window
         {
             var bar = new Border
             {
-                Height = 6, Width = 0, CornerRadius = new CornerRadius(3), Margin = new Thickness(14, 0, 14, 5), Background = Blue,
+                Height = compact ? 4 : 6, Width = 0, CornerRadius = new CornerRadius(3), Margin = new Thickness(14, 0, 14, compact ? 2 : 5), Background = Blue,
                 HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false,
             };
             grid.Children.Add(bar);

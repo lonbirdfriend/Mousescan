@@ -1,3 +1,4 @@
+using MouseScan.Core.Mouse;
 using MouseScan.Core.Scanning;
 using MouseScan.Core.Settings;
 
@@ -22,45 +23,102 @@ public static class SpeedPresets
     }
 }
 
-/// <summary>Reaktionstest: aus gemessenen Reaktionszeiten passende Zeiten vorschlagen.</summary>
-public static class Calibration
+/// <summary>
+/// Ein Bereich mit eigenem Tempo. Das Grundtempo gilt für alles; jeder Bereich lässt sich davon ausgehend
+/// einzeln schneller oder langsamer stellen – was man oft benutzt und gut kennt, darf schneller laufen.
+/// </summary>
+/// <param name="Sample">Felder für die Vorschau (leer: die Linie).</param>
+public sealed record TempoArea(string Id, string Title, string About, IReadOnlyList<string> Sample)
 {
-    public const int Trials = 6;
+    public const string Lines = "lines";
 
-    public sealed record Result(AppSettings Settings, double MedianMs, double FastestMs, double SlowestMs);
-
-    public static Result Suggest(AppSettings current, IReadOnlyList<double> timesMs, int falseStarts)
+    public static readonly IReadOnlyList<TempoArea> All = new TempoArea[]
     {
-        var sorted = timesMs.OrderBy(t => t).ToList();
-        int n = sorted.Count;
-        double median = n == 0 ? 500 : n % 2 == 1 ? sorted[n / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
-        double fastest = n == 0 ? median : sorted[0], slowest = n == 0 ? median : sorted[^1];
-        double spread = slowest - fastest;
+        new("menu", "Hauptauswahl", "Klicken · Scrollen · Schreiben …", new[] { "Klicken", "Scrollen", "Schreiben", "Seite zurück", "Mehr …" }),
+        new("choice", "Klick-Auswahl", "Linksklick · Rechtsklick · Doppelklick …", new[] { "Linksklick", "Rechtsklick", "Doppelklick", "Ziehen" }),
+        new("list", "Listen", "„Mehr …“, Fenster, Programme, Befehle, Wörter", new[] { "Ziehen", "Fenster wechseln", "Programme", "Esc", "Fenster schließen" }),
+        new(Lines, "Linien", "die beiden Linien beim Klicken", Array.Empty<string>()),
+        new("row", "Tastatur: Zeilen", "die Farbzeilen der Wortampel", new[] { "Befehle", "Wörter", "Grün ●", "Gelb ▲", "Rot ■", "Grün ◆" }),
+        new("key", "Tastatur: Tasten", "die Tasten einer Zeile", new[] { "A B C", "D E F", "G H I", "J K L", "M N O" }),
+        new("char", "Tastatur: Buchstaben", "die Buchstaben einer Taste", new[] { "A", "B", "C" }),
+    };
 
-        var r = current.Clone();
-        r.Timing.StepMs = Round(Math.Clamp(median * 2.2 + 350, 600, 4000), 50);
-        r.Timing.FirstItemExtraMs = Round(Math.Clamp(median * 0.8, 200, 1500), 50);
-        r.Timing.TapMaxMs = Round(Math.Clamp(median * 1.1 + 150, 350, 1200), 50);
-        r.Timing.ReactionGraceMs = Round(Math.Clamp(spread * 0.6, 60, Math.Min(400, r.Timing.StepMs / 2)), 10);
-        r.Timing.IgnoreRepeatMs = Math.Max(r.Timing.IgnoreRepeatMs, falseStarts >= 2 ? 300 : 150);
-        r.Mouse.SweepSeconds = Math.Round(Math.Clamp(median / 100.0 + 4, 4, 16) * 2) / 2;
-        return new Result(r, median, fastest, slowest);
+    public bool IsLines => Id == Lines;
+
+    /// <summary>Dauer je Feld in Prozent des Scan-Takts (nicht für die Linien).</summary>
+    public int Percent(AppSettings s) => Id switch
+    {
+        "menu" => s.Tempo.MenuPercent,
+        "choice" => s.Tempo.ChoicePercent,
+        "list" => s.Tempo.ListPercent,
+        "row" => s.Tempo.RowPercent,
+        "key" => s.Tempo.KeyPercent,
+        "char" => s.Keyboard.CharStepPercent,
+        _ => 100,
+    };
+
+    public void SetPercent(AppSettings s, int value)
+    {
+        value = TempoSettings.Clamp(value);
+        switch (Id)
+        {
+            case "menu": s.Tempo.MenuPercent = value; break;
+            case "choice": s.Tempo.ChoicePercent = value; break;
+            case "list": s.Tempo.ListPercent = value; break;
+            case "row": s.Tempo.RowPercent = value; break;
+            case "key": s.Tempo.KeyPercent = value; break;
+            case "char": s.Keyboard.CharStepPercent = value; break;
+        }
     }
 
-    private static int Round(double v, int step) => (int)(Math.Round(v / step) * step);
+    /// <summary>So lange bleibt ein Feld dieses Bereichs markiert.</summary>
+    public int StepMs(AppSettings s) => Math.Max(50, (int)Math.Round(s.Timing.StepMs * Percent(s) / 100.0));
+
+    /// <summary>Eine Stufe schneller (+1) oder langsamer (−1). False: Die Grenze ist erreicht.</summary>
+    public bool Change(AppSettings s, int direction)
+    {
+        if (IsLines)
+        {
+            double old = s.Mouse.SweepSeconds;
+            double step = old > 10 ? 2 : old > 5 ? 1 : 0.5;
+            s.Mouse.SweepSeconds = Math.Clamp(old - direction * step, 1.5, 60);
+            return s.Mouse.SweepSeconds != old;
+        }
+        int before = Percent(s);
+        SetPercent(s, before - direction * 10);
+        return Percent(s) != before;
+    }
+
+    public string Value(AppSettings s) => IsLines
+        ? SetupWizard.Seconds(s.Mouse.SweepSeconds * 1000) + " über den Bildschirm"
+        : SetupWizard.Seconds(StepMs(s)) + " je Feld";
 }
 
 public enum SetupStep
 {
     /// <summary>Taster einlernen: einmal drücken, zum Bestätigen noch einmal.</summary>
     Switch,
+    /// <summary>Grundtempo: Langsam · Mittel · Schnell.</summary>
     Speed,
-    /// <summary>Reaktionstest: Das Feld wird grün – drücken.</summary>
-    Measure,
-    MeasureResult,
     Style,
     Autostart,
     Done,
+    /// <summary>Übersicht: Tempo · Menüs · Bedienung · Klicken · Autostart · Taster.</summary>
+    Hub,
+    /// <summary>Liste der Bereiche mit eigenem Tempo.</summary>
+    Tempo,
+    /// <summary>Ein Bereich: Die Vorschau läuft – Passt so · Schneller · Langsamer.</summary>
+    TempoTune,
+    /// <summary>Welches Menü: Hauptauswahl · Mehr · Klick-Auswahl.</summary>
+    Menus,
+    /// <summary>Die Einträge eines Menüs.</summary>
+    MenuEdit,
+    /// <summary>Ein Eintrag: nach vorn · nach hinten · herausnehmen.</summary>
+    MenuItem,
+    /// <summary>Einen Eintrag aus dem Katalog aufnehmen.</summary>
+    MenuAdd,
+    /// <summary>Schalter rund ums Klicken: Klick-Auswahl, Zeiger folgt der Linie, Ziel-Magnet.</summary>
+    Extras,
 }
 
 public enum SetupResult { Open, Finished, Cancelled }
@@ -73,35 +131,40 @@ public sealed record SetupOption(string Id, string Title, string Text, bool Curr
 /// Es gilt nur eine Regel: Die Auswahl läuft langsam von selbst durch, Drücken nimmt, was gerade leuchtet.
 /// (Kein Halten nötig – wer hier beginnt, kennt die Bedienung noch nicht.)
 ///
-/// Ablauf: Taster drücken (und bestätigen) → Tempo → Bedienung → Autostart → Los geht's.
+/// Beim ersten Start führt sie in vier Schritten zum Ziel: Taster → Grundtempo → Bedienung → Autostart.
+/// Wer sie später mit dem Taster öffnet, landet in der Übersicht und stellt sich sein Mouse Scan selbst zusammen:
+/// das Tempo für jeden Bereich einzeln (mit Vorschau), die Reihenfolge der Menüeinträge, welche Einträge es gibt.
+///
 /// Reine Zustandsmaschine ohne eigene Uhr; die Oberfläche ruft <see cref="Tick"/>, <see cref="OnPress"/> und
 /// <see cref="OnLearned"/> auf.
 /// </summary>
 public sealed class SetupWizard
 {
-    private readonly Func<int, int, int> _random;
+    /// <summary>So viele Felder passen auf eine Seite; längere Listen bekommen „Weitere …“.</summary>
+    public const int PageSize = 8;
+
     private readonly bool _allowCancel;
-    private readonly List<double> _times = new();
     private List<SetupOption> _options = new();
+    private List<SetupOption> _content = new(), _tail = new();
     private (SwitchSourceKind Kind, int Code)? _candidate;
     private TimeSpan _scanStart;
     private TimeSpan _enteredAt;
     private TimeSpan _lastPress = TimeSpan.MinValue;
-    private TimeSpan _greenAt;
-    private int _falseStarts;
-    private Calibration.Result? _measured;
+    private int _page;
+    private int _startIndex;
+    private bool _guided;
+    private string _menu = "main";
+    private string _entry = "";
 
-    /// <param name="working">Arbeitskopie der Einstellungen – wird erst mit „Los geht's“ übernommen.</param>
-    /// <param name="switchKnown">Der Taster funktioniert bereits (Einrichtung wurde mit ihm geöffnet): Das Einlernen
-    /// wird übersprungen, und es gibt „Abbrechen“.</param>
-    /// <param name="random">Zufallszahl im Bereich [min, max) – für die Wartezeit im Reaktionstest.</param>
-    public SetupWizard(AppSettings working, bool switchKnown, TimeSpan now, Func<int, int, int>? random = null)
+    /// <param name="working">Arbeitskopie der Einstellungen – wird erst mit „Los geht's“ bzw. „Fertig“ übernommen.</param>
+    /// <param name="switchKnown">Der Taster funktioniert bereits (Einrichtung wurde mit ihm geöffnet): Es geht gleich
+    /// in die Übersicht, und es gibt „Abbrechen“.</param>
+    public SetupWizard(AppSettings working, bool switchKnown, TimeSpan now)
     {
         Settings = working;
         _allowCancel = switchKnown;
-        var rnd = new Random();
-        _random = random ?? rnd.Next;
-        Enter(switchKnown ? SetupStep.Speed : SetupStep.Switch, now);
+        _guided = !switchKnown;
+        Enter(switchKnown ? SetupStep.Hub : SetupStep.Switch, now);
     }
 
     public AppSettings Settings { get; }
@@ -115,10 +178,10 @@ public sealed class SetupWizard
     public string? CandidateName { get; private set; }
     public string SwitchWarning { get; private set; } = "";
 
-    /// <summary>Reaktionstest: Das Feld ist grün – jetzt drücken.</summary>
-    public bool Green { get; private set; }
-    public int TrialsDone => _times.Count;
-    public bool TooEarly { get; private set; }
+    /// <summary>Der Bereich, dessen Tempo gerade eingestellt wird – die Oberfläche zeigt dazu eine laufende Vorschau.</summary>
+    public TempoArea? TuneArea { get; private set; }
+    /// <summary>Seit wann die Vorschau im aktuellen Tempo läuft.</summary>
+    public TimeSpan PreviewStart { get; private set; }
 
     public event Action? Changed;
     public event Action<FeedbackKind>? Feedback;
@@ -129,24 +192,30 @@ public sealed class SetupWizard
     /// <summary>Das erste Feld bleibt länger – erst die Frage lesen.</summary>
     public int FirstMs => ScanMs + 1500;
 
-    /// <summary>Wie viele Schritte es für die Anzeige „Schritt x von y“ gibt und welcher gerade läuft.</summary>
-    public (int Number, int Of) Progress => Step switch
+    /// <summary>Die Anzeige „Schritt x von y“ – nur beim geführten ersten Durchgang (sonst 0 von 0).</summary>
+    public (int Number, int Of) Progress => !_guided ? (0, 0) : Step switch
     {
         SetupStep.Switch => (1, 4),
-        SetupStep.Speed or SetupStep.Measure or SetupStep.MeasureResult => (2, 4),
+        SetupStep.Speed => (2, 4),
         SetupStep.Style => (3, 4),
         SetupStep.Autostart => (4, 4),
-        _ => (4, 4),
+        _ => (0, 0),
     };
 
     public string Title => Step switch
     {
         SetupStep.Switch => CandidateName == null ? "Bitte jetzt den Taster drücken" : $"Erkannt: {CandidateName}",
         SetupStep.Speed => "Wie schnell soll die Markierung laufen?",
-        SetupStep.Measure => "Tempo messen",
-        SetupStep.MeasureResult => $"Gemessen: {_measured?.MedianMs:0} ms Reaktionszeit",
         SetupStep.Style => "Wie möchten Sie bedienen?",
         SetupStep.Autostart => "Soll Mouse Scan mit Windows starten?",
+        SetupStep.Hub => "Was möchten Sie einstellen?",
+        SetupStep.Tempo => "Tempo – für jeden Bereich einzeln",
+        SetupStep.TempoTune => $"{TuneArea?.Title}: {TuneArea?.Value(Settings)}",
+        SetupStep.Menus => "Welches Menü möchten Sie anpassen?",
+        SetupStep.MenuEdit => MenuName(_menu) + " anpassen",
+        SetupStep.MenuItem => $"„{EntryOf(_menu, _entry)?.Label}“",
+        SetupStep.MenuAdd => "Was soll dazukommen?",
+        SetupStep.Extras => "Klicken",
         _ => "Fertig eingerichtet",
     };
 
@@ -155,20 +224,80 @@ public sealed class SetupWizard
         SetupStep.Switch => CandidateName == null
             ? "Jede Taste, Maustaste (außer der linken) oder Gamepad-Taste ist möglich. Ab dann läuft alles über diesen einen Taster."
             : "Zum Bestätigen denselben Taster noch einmal drücken. Ein anderer Taster? Einfach den richtigen drücken.",
-        SetupStep.Speed => "Lieber langsam beginnen – das Tempo lässt sich jederzeit ändern.",
-        SetupStep.Measure => TooEarly
-            ? "Das war zu früh – bitte warten, bis das Feld grün wird."
-            : $"Das Feld wird {Calibration.Trials}-mal grün. Dann den Taster drücken – so schnell, wie es bequem geht.",
-        SetupStep.MeasureResult => _measured == null ? "" :
-            $"Vorschlag: Jedes Feld bleibt {Seconds(_measured.Settings.Timing.StepMs)} markiert, die Linie braucht {_measured.Settings.Mouse.SweepSeconds:0.#} s über den Bildschirm.",
-        SetupStep.Style => "Beides lässt sich später in den Einstellungen wechseln.",
+        SetupStep.Speed => _guided
+            ? "Lieber langsam beginnen – das Tempo lässt sich jederzeit ändern, später auch für jeden Bereich einzeln."
+            : "Das Grundtempo gilt für alles. Die einzelnen Bereiche lassen sich danach schneller oder langsamer stellen.",
+        SetupStep.Style => "Beides lässt sich jederzeit wechseln.",
         SetupStep.Autostart => "Dann ist der Computer gleich nach dem Einschalten mit dem Taster bedienbar.",
+        SetupStep.Hub => "Alles lässt sich mit dem Taster einstellen. Gespeichert wird erst mit „Fertig“.",
+        SetupStep.Tempo => "Was Sie oft benutzen und gut kennen, darf schneller laufen. Einen Bereich wählen – dort läuft eine Vorschau.",
+        SetupStep.TempoTune => TuneArea?.IsLines == true
+            ? "Oben läuft die Linie: So lange braucht sie später einmal über den ganzen Bildschirm. Passt es so?"
+            : "Oben läuft die Markierung im eingestellten Tempo. Passt es so?",
+        SetupStep.Menus => "Reihenfolge ändern, Einträge herausnehmen oder neue aufnehmen.",
+        SetupStep.MenuEdit => MenuHint(_menu) + " Einen Eintrag wählen, um ihn zu verschieben oder herauszunehmen.",
+        SetupStep.MenuItem => "Reihenfolge:  " + OrderLine(_menu, _entry),
+        SetupStep.MenuAdd => $"Der Eintrag kommt ans Ende von „{MenuName(_menu)}“ und lässt sich danach verschieben.",
+        SetupStep.Extras => "Drücken schaltet um.",
         _ => $"Taster: {Settings.Switch.DisplayName}  ·  Tempo: {Seconds(Settings.Timing.StepMs)} je Feld  ·  " +
              (Settings.Timing.Style == InteractionStyle.Wortampel ? "Halten & Loslassen" : "Nur Tippen"),
     };
 
-    private static string Seconds(int ms) =>
-        (ms / 1000.0).ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) + " s";
+    internal static string Seconds(double ms) =>
+        (ms / 1000.0).ToString("0.0#", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) + " s";
+
+    // ------------------------------------------------------------------ Menüs
+
+    public static string MenuName(string menu) => menu switch
+    {
+        "main" => "Hauptauswahl",
+        "more" => "Mehr …",
+        _ => "Klick-Auswahl",
+    };
+
+    private static string MenuHint(string menu) => menu switch
+    {
+        "main" => "Diese Auswahl läuft, solange der Taster gehalten wird. Fest sind „Klicken“ vorn und „Mehr …“ am Ende.",
+        "more" => "Diese Liste läuft von selbst – hier ist Platz für alles, was seltener gebraucht wird.",
+        _ => "Diese Auswahl läuft, wenn der Taster an der zweiten Linie gehalten wird. Fest ist „Linksklick“ vorn.",
+    };
+
+    private List<string> MenuList(string menu) => menu switch
+    {
+        "main" => Settings.Menus.Main,
+        "more" => Settings.Menus.More,
+        _ => Settings.Menus.Choice,
+    };
+
+    private static int MenuMax(string menu) => menu switch
+    {
+        "main" => MenuSettings.MaxMain,
+        "more" => MenuSettings.MaxMore,
+        _ => MenuSettings.MaxChoice,
+    };
+
+    private static IReadOnlyList<MenuEntry> Catalog(string menu) => menu == "choice" ? MenuCatalog.Clicks : MenuCatalog.Actions;
+    private static MenuEntry? EntryOf(string menu, string id) => Catalog(menu).FirstOrDefault(e => e.Id == id);
+
+    private string Labels(string menu)
+    {
+        var fixedFirst = menu == "main" ? "Klicken" : menu == "choice" ? "Linksklick" : null;
+        var labels = MenuList(menu).Select(id => EntryOf(menu, id)?.Label).Where(l => l != null).Select(l => l!);
+        if (fixedFirst != null) labels = labels.Prepend(fixedFirst);
+        if (menu == "main" && Settings.Menus.More.Count > 0) labels = labels.Append("Mehr …");
+        return string.Join(" · ", labels);
+    }
+
+    private string OrderLine(string menu, string current)
+    {
+        var parts = new List<string>();
+        if (menu == "main") parts.Add("Klicken");
+        if (menu == "choice") parts.Add("Linksklick");
+        foreach (var id in MenuList(menu))
+            if (EntryOf(menu, id) is { } e) parts.Add(id == current ? $"【{e.Label}】" : e.Label);
+        if (menu == "main" && Settings.Menus.More.Count > 0) parts.Add("Mehr …");
+        return string.Join(" · ", parts);
+    }
 
     // ------------------------------------------------------------------ Eingaben
 
@@ -198,7 +327,7 @@ public sealed class SetupWizard
             return;
         }
         Feedback?.Invoke(FeedbackKind.Select);
-        Enter(SetupStep.Speed, now);
+        Enter(_guided ? SetupStep.Speed : SetupStep.Hub, now);
     }
 
     /// <summary>Der Taster wurde gedrückt.</summary>
@@ -209,26 +338,6 @@ public sealed class SetupWizard
         if (_lastPress != TimeSpan.MinValue && (now - _lastPress).TotalMilliseconds < 300) return;
         if ((now - _enteredAt).TotalMilliseconds < 500) return;
         _lastPress = now;
-
-        if (Step == SetupStep.Measure)
-        {
-            if (!Green)
-            {
-                _falseStarts++;
-                TooEarly = true;
-                Feedback?.Invoke(FeedbackKind.Cancel);
-                ScheduleGreen(now);
-                Changed?.Invoke();
-                return;
-            }
-            _times.Add((now - _greenAt).TotalMilliseconds);
-            Feedback?.Invoke(FeedbackKind.Select);
-            if (_times.Count < Calibration.Trials) { ScheduleGreen(now); Changed?.Invoke(); return; }
-            _measured = Calibration.Suggest(Settings, _times, _falseStarts);
-            Enter(SetupStep.MeasureResult, now);
-            return;
-        }
-
         int idx = IndexAt(now - TimeSpan.FromMilliseconds(Math.Max(0, Settings.Timing.ReactionGraceMs)));
         Choose(idx, now);
     }
@@ -242,9 +351,12 @@ public sealed class SetupWizard
         switch (id)
         {
             case "cancel": Result = SetupResult.Cancelled; Changed?.Invoke(); return;
-            case "switch": Enter(SetupStep.Switch, now); return;
-            case "restart": Enter(SetupStep.Speed, now); return;
+            case "page":
+                // Weitere …: nächste Seite derselben Liste (nach der letzten wieder die erste).
+                Enter(Step, now, page: _page + 1);
+                return;
             case "go":
+                Settings.Menus.Normalize();
                 Settings.General.FirstRunDone = true;
                 Result = SetupResult.Finished;
                 Changed?.Invoke();
@@ -253,43 +365,136 @@ public sealed class SetupWizard
         switch (Step)
         {
             case SetupStep.Speed:
-                if (id == "measure") { Enter(SetupStep.Measure, now); return; }
+                if (id == "switch") { Enter(SetupStep.Switch, now); return; }
+                if (id == "back") { Enter(SetupStep.Tempo, now); return; }
                 if (SpeedPresets.All.FirstOrDefault(p => p.Id == id) is { } preset) SpeedPresets.Apply(Settings, preset);
-                Enter(SetupStep.Style, now);
+                Enter(_guided ? SetupStep.Style : SetupStep.Tempo, now);
                 break;
-            case SetupStep.MeasureResult:
-                if (id == "again") { Enter(SetupStep.Measure, now); return; }
-                if (id == "back") { Enter(SetupStep.Speed, now); return; }
-                if (_measured != null) { Settings.Timing = _measured.Settings.Timing; Settings.Mouse = _measured.Settings.Mouse; }
-                Enter(SetupStep.Style, now);
-                break;
+
             case SetupStep.Style:
-                if (id == "back") { Enter(SetupStep.Speed, now); return; }
+                if (id == "back") { Enter(_guided ? SetupStep.Speed : SetupStep.Hub, now); return; }
                 Settings.Timing.Style = id == "tap" ? InteractionStyle.Tap : InteractionStyle.Wortampel;
-                Enter(SetupStep.Autostart, now);
+                Enter(_guided ? SetupStep.Autostart : SetupStep.Hub, now);
                 break;
+
             case SetupStep.Autostart:
-                if (id == "back") { Enter(SetupStep.Style, now); return; }
+                if (id == "back") { Enter(_guided ? SetupStep.Style : SetupStep.Hub, now); return; }
                 Settings.General.Autostart = id == "yes";
-                Enter(SetupStep.Done, now);
+                Enter(_guided ? SetupStep.Done : SetupStep.Hub, now);
+                break;
+
+            case SetupStep.Done:
+                if (id == "restart") { Enter(SetupStep.Speed, now); return; }
+                if (id == "customize") { _guided = false; Enter(SetupStep.Hub, now); }
+                break;
+
+            case SetupStep.Hub:
+                Enter(id switch
+                {
+                    "tempo" => SetupStep.Tempo,
+                    "menus" => SetupStep.Menus,
+                    "style" => SetupStep.Style,
+                    "extras" => SetupStep.Extras,
+                    "autostart" => SetupStep.Autostart,
+                    _ => SetupStep.Switch,
+                }, now);
+                break;
+
+            case SetupStep.Tempo:
+                if (id == "back") { Enter(SetupStep.Hub, now); return; }
+                if (id == "base") { Enter(SetupStep.Speed, now); return; }
+                TuneArea = TempoArea.All.FirstOrDefault(a => a.Id == id);
+                if (TuneArea != null) Enter(SetupStep.TempoTune, now);
+                break;
+
+            case SetupStep.TempoTune:
+                if (id == "ok" || TuneArea == null) { Enter(SetupStep.Tempo, now); return; }
+                if (!TuneArea.Change(Settings, id == "faster" ? 1 : -1)) Feedback?.Invoke(FeedbackKind.Cancel);
+                // Die Markierung bleibt auf „Schneller“ bzw. „Langsamer“ – noch einmal drücken stellt weiter.
+                Enter(SetupStep.TempoTune, now, stayOn: id);
+                break;
+
+            case SetupStep.Menus:
+                if (id == "back") { Enter(SetupStep.Hub, now); return; }
+                if (id == "reset")
+                {
+                    Settings.Menus = new MenuSettings();
+                    Enter(SetupStep.Menus, now);
+                    return;
+                }
+                _menu = id;
+                Enter(SetupStep.MenuEdit, now);
+                break;
+
+            case SetupStep.MenuEdit:
+                if (id == "back") { Enter(SetupStep.Menus, now); return; }
+                if (id == "add") { Enter(SetupStep.MenuAdd, now); return; }
+                _entry = id[2..];
+                Enter(SetupStep.MenuItem, now);
+                break;
+
+            case SetupStep.MenuItem:
+                ChooseForEntry(id, now);
+                break;
+
+            case SetupStep.MenuAdd:
+                if (id != "back")
+                {
+                    var add = id[2..];
+                    // Ein Eintrag steht nur an einer Stelle: aus dem anderen Menü zieht er um.
+                    if (_menu == "main") Settings.Menus.More.Remove(add);
+                    if (_menu == "more") Settings.Menus.Main.Remove(add);
+                    var list = MenuList(_menu);
+                    if (!list.Contains(add) && list.Count < MenuMax(_menu)) list.Add(add);
+                    Settings.Menus.Normalize();
+                }
+                Enter(SetupStep.MenuEdit, now);
+                break;
+
+            case SetupStep.Extras:
+                if (id == "back") { Enter(SetupStep.Hub, now); return; }
+                if (id == "choice") Settings.Mouse.ClickChoice = !Settings.Mouse.ClickChoice;
+                if (id == "hover") Settings.Mouse.HoverFollow = !Settings.Mouse.HoverFollow;
+                if (id == "magnet") Settings.Mouse.TargetMagnet = !Settings.Mouse.TargetMagnet;
+                Enter(SetupStep.Extras, now, stayOn: id);
                 break;
         }
     }
 
+    private void ChooseForEntry(string id, TimeSpan now)
+    {
+        var list = MenuList(_menu);
+        int at = list.IndexOf(_entry);
+        if (id == "back" || at < 0) { Enter(SetupStep.MenuEdit, now); return; }
+        switch (id)
+        {
+            case "up" when at > 0:
+                (list[at - 1], list[at]) = (list[at], list[at - 1]);
+                break;
+            case "down" when at < list.Count - 1:
+                (list[at + 1], list[at]) = (list[at], list[at + 1]);
+                break;
+            case "remove":
+                list.RemoveAt(at);
+                Settings.Menus.Normalize();
+                Enter(SetupStep.MenuEdit, now);
+                return;
+            case "move":
+                // Hauptauswahl ↔ Mehr …
+                var other = _menu == "main" ? "more" : "main";
+                var target = MenuList(other);
+                if (target.Count >= MenuMax(other)) { Feedback?.Invoke(FeedbackKind.Cancel); break; }
+                list.RemoveAt(at);
+                target.Add(_entry);
+                Enter(SetupStep.MenuEdit, now);
+                return;
+        }
+        Enter(SetupStep.MenuItem, now, stayOn: id);
+    }
+
     public void Tick(TimeSpan now)
     {
-        if (Result != SetupResult.Open) return;
-        if (Step == SetupStep.Measure)
-        {
-            if (!Green && now >= _greenAt)
-            {
-                Green = true;
-                TooEarly = false;
-                Changed?.Invoke();
-            }
-            return;
-        }
-        if (_options.Count == 0) return;
+        if (Result != SetupResult.Open || _options.Count == 0) return;
         int idx = IndexAt(now);
         if (idx == Highlight) return;
         Highlight = idx;
@@ -301,11 +506,11 @@ public sealed class SetupWizard
     /// <summary>0..1: Ablauf des aktuellen Feldes (Balken am markierten Feld).</summary>
     public double StepProgress(TimeSpan now)
     {
-        if (_options.Count == 0 || Step == SetupStep.Measure) return 0;
+        if (_options.Count == 0) return 0;
         var (t, _) = Position(now);
-        int idx = t < FirstMs ? 0 : 1 + (int)((t - FirstMs) / ScanMs);
-        double from = idx == 0 ? 0 : FirstMs + (idx - 1) * (double)ScanMs;
-        double dur = idx == 0 ? FirstMs : ScanMs;
+        int k = t < FirstMs ? 0 : 1 + (int)((t - FirstMs) / ScanMs);
+        double from = k == 0 ? 0 : FirstMs + (k - 1) * (double)ScanMs;
+        double dur = k == 0 ? FirstMs : ScanMs;
         return Math.Clamp((t - from) / dur, 0, 1);
     }
 
@@ -318,51 +523,66 @@ public sealed class SetupWizard
         return (e % loop, loop);
     }
 
+    /// <summary>Die Markierung beginnt beim Startfeld (bleibt dort länger) und läuft von da aus reihum.</summary>
     private int IndexAt(TimeSpan now)
     {
-        if (_options.Count == 0) return -1;
+        int n = _options.Count;
+        if (n == 0) return -1;
         if (now < _scanStart) now = _scanStart;
         var (t, _) = Position(now);
-        return t < FirstMs ? 0 : Math.Min(_options.Count - 1, 1 + (int)((t - FirstMs) / ScanMs));
+        int k = t < FirstMs ? 0 : Math.Min(n - 1, 1 + (int)((t - FirstMs) / ScanMs));
+        return (_startIndex + k) % n;
     }
 
-    private void ScheduleGreen(TimeSpan now)
+    /// <param name="page">Seite einer langen Liste.</param>
+    /// <param name="stayOn">Die Markierung beginnt auf diesem Feld (nach „Schneller“, „nach vorn“ …: gleich noch einmal drücken).</param>
+    private void Enter(SetupStep step, TimeSpan now, int page = 0, string? stayOn = null)
     {
-        Green = false;
-        _greenAt = now + TimeSpan.FromMilliseconds(_random(1500, 4000));
-    }
-
-    private void Enter(SetupStep step, TimeSpan now)
-    {
+        bool sameStep = step == Step && stayOn != null;
         Step = step;
         _enteredAt = now;
         _scanStart = now;
         Highlight = -1;
-        Green = false;
-        TooEarly = false;
-        _options = BuildOptions(step);
+        if (step != SetupStep.TempoTune) TuneArea = null;
+        PreviewStart = now;
+        BuildOptions(step);
+        _options = Paged(sameStep ? _page : page);
+        _startIndex = stayOn == null ? 0 : Math.Max(0, _options.FindIndex(o => o.Id == stayOn));
         if (step == SetupStep.Switch)
         {
             _candidate = null;
             CandidateName = null;
             SwitchWarning = "";
         }
-        if (step == SetupStep.Measure)
-        {
-            _times.Clear();
-            _falseStarts = 0;
-            _measured = null;
-            ScheduleGreen(now);
-        }
-        Announce?.Invoke(Title);
+        if (!sameStep) Announce?.Invoke(Title);
         Changed?.Invoke();
         Tick(now);
     }
 
-    private List<SetupOption> BuildOptions(SetupStep step)
+    /// <summary>Lange Listen in Seiten teilen. Die Schlussfelder (Zurück, Fertig …) stehen auf jeder Seite.</summary>
+    private List<SetupOption> Paged(int page)
     {
-        var list = new List<SetupOption>();
+        int room = PageSize - _tail.Count;
+        if (_content.Count <= room)
+        {
+            _page = 0;
+            return _content.Concat(_tail).ToList();
+        }
+        int per = Math.Max(1, room - 1);
+        int pages = (_content.Count + per - 1) / per;
+        _page = ((page % pages) + pages) % pages;
+        var list = _content.Skip(_page * per).Take(per).ToList();
+        list.Add(new SetupOption("page", "▸ Weitere …", $"Seite {_page + 1} von {pages} – die nächsten Einträge zeigen"));
+        list.AddRange(_tail);
+        return list;
+    }
+
+    private void BuildOptions(SetupStep step)
+    {
+        var list = _content = new List<SetupOption>();
+        var tail = _tail = new List<SetupOption>();
         var back = new SetupOption("back", "↩ Zurück", "einen Schritt zurück");
+        string onOff(bool v) => v ? "an" : "aus";
         switch (step)
         {
             case SetupStep.Speed:
@@ -370,33 +590,111 @@ public sealed class SetupWizard
                     list.Add(new SetupOption(p.Id, p.Name, p == SpeedPresets.Slow ? "für den Anfang – jedes Feld bleibt 1,6 s markiert"
                         : p == SpeedPresets.Medium ? "guter Standard – 1,0 s je Feld" : "für Geübte – 0,65 s je Feld",
                         Settings.Timing.StepMs == p.StepMs));
-                list.Add(new SetupOption("measure", "⏱ Messen", "ein kurzer Test (etwa 30 Sekunden) findet das passende Tempo"));
-                list.Add(new SetupOption("switch", "↩ Anderer Taster", "einen anderen Taster einlernen"));
+                tail.Add(_guided ? new SetupOption("switch", "↩ Anderer Taster", "einen anderen Taster einlernen") : back);
                 break;
-            case SetupStep.MeasureResult:
-                list.Add(new SetupOption("apply", "✓ Übernehmen", "mit dem gemessenen Tempo weiter"));
-                list.Add(new SetupOption("again", "↺ Nochmal messen", "den Test wiederholen"));
-                list.Add(back);
-                break;
+
             case SetupStep.Style:
                 list.Add(new SetupOption("hold", "Halten & Loslassen", "empfohlen: Solange der Taster gehalten wird, läuft die Markierung – loslassen nimmt, was leuchtet. Kurz tippen klickt.",
                     Settings.Timing.Style == InteractionStyle.Wortampel));
                 list.Add(new SetupOption("tap", "Nur Tippen", "wenn Halten schwerfällt: Die Markierung läuft von selbst – jedes Drücken nimmt, was leuchtet.",
                     Settings.Timing.Style == InteractionStyle.Tap));
-                list.Add(back);
+                tail.Add(back);
                 break;
+
             case SetupStep.Autostart:
                 list.Add(new SetupOption("yes", "Ja", "empfohlen", Settings.General.Autostart));
                 list.Add(new SetupOption("no", "Nein", "Mouse Scan wird von Hand gestartet", !Settings.General.Autostart));
-                list.Add(back);
+                tail.Add(back);
                 break;
+
             case SetupStep.Done:
                 list.Add(new SetupOption("go", "✓ Los geht's", "die Einstellungen speichern und anfangen"));
+                list.Add(new SetupOption("customize", "Anpassen …", "Tempo für jeden Bereich, Reihenfolge und Auswahl der Menüeinträge"));
                 list.Add(new SetupOption("restart", "↺ Nochmal von vorn", "die Auswahl noch einmal durchgehen"));
                 break;
+
+            case SetupStep.Hub:
+                list.Add(new SetupOption("tempo", "Tempo", "wie schnell die Markierung läuft – für jeden Bereich einzeln, mit Vorschau"));
+                list.Add(new SetupOption("menus", "Menüs", "Reihenfolge ändern, Einträge herausnehmen oder neue aufnehmen"));
+                list.Add(new SetupOption("style", "Bedienung", Settings.Timing.Style == InteractionStyle.Wortampel
+                    ? "jetzt: Halten & Loslassen" : "jetzt: Nur Tippen"));
+                list.Add(new SetupOption("extras", "Klicken", "Klick-Auswahl, Mauszeiger folgt der Linie, Ziel-Magnet"));
+                list.Add(new SetupOption("autostart", "Start mit Windows", "jetzt: " + (Settings.General.Autostart ? "ja" : "nein")));
+                list.Add(new SetupOption("switch", "Anderer Taster", "jetzt: " + Settings.Switch.DisplayName));
+                tail.Add(new SetupOption("go", "✓ Fertig", "die Einstellungen speichern"));
+                if (_allowCancel) tail.Add(new SetupOption("cancel", "✕ Abbrechen", "nichts ändern und zurück"));
+                break;
+
+            case SetupStep.Tempo:
+                var preset = SpeedPresets.All.FirstOrDefault(p => p.StepMs == Settings.Timing.StepMs);
+                list.Add(new SetupOption("base", "Grundtempo", $"{preset?.Name ?? "eigener Wert"} – {Seconds(Settings.Timing.StepMs)} je Feld. Gilt für alles."));
+                foreach (var a in TempoArea.All)
+                {
+                    // Die Klick-Auswahl gibt es nur bei „Halten & Loslassen“.
+                    if (a.Id == "choice" && !(Settings.Mouse.ClickChoice && Settings.Timing.Style == InteractionStyle.Wortampel)) continue;
+                    list.Add(new SetupOption(a.Id, a.Title, $"{a.Value(Settings)}  ·  {a.About}"));
+                }
+                tail.Add(back);
+                break;
+
+            case SetupStep.TempoTune:
+                list.Add(new SetupOption("ok", "✓ Passt so", "zurück zur Übersicht"));
+                list.Add(new SetupOption("faster", "▲ Schneller", "eine Stufe schneller – noch einmal drücken stellt weiter"));
+                list.Add(new SetupOption("slower", "▼ Langsamer", "eine Stufe langsamer"));
+                break;
+
+            case SetupStep.Menus:
+                list.Add(new SetupOption("main", MenuName("main"), Labels("main")));
+                list.Add(new SetupOption("more", MenuName("more"), Labels("more")));
+                if (Settings.Timing.Style == InteractionStyle.Wortampel)
+                    list.Add(new SetupOption("choice", MenuName("choice"), Labels("choice")));
+                list.Add(new SetupOption("reset", "↺ Standard", "alle Menüs wieder so wie am Anfang"));
+                tail.Add(back);
+                break;
+
+            case SetupStep.MenuEdit:
+                foreach (var id in MenuList(_menu))
+                    if (EntryOf(_menu, id) is { } e) list.Add(new SetupOption("e:" + id, e.Label, e.Description));
+                if (MenuList(_menu).Count < MenuMax(_menu) && Catalog(_menu).Any(e => !MenuList(_menu).Contains(e.Id)))
+                    tail.Add(new SetupOption("add", "＋ Hinzufügen", "einen weiteren Eintrag aus der Auswahl aufnehmen"));
+                tail.Add(new SetupOption("back", "✓ Fertig", "zurück zu den Menüs"));
+                break;
+
+            case SetupStep.MenuItem:
+            {
+                var entries = MenuList(_menu);
+                int at = entries.IndexOf(_entry);
+                if (at > 0) list.Add(new SetupOption("up", "◀ Nach vorn", "eine Stelle früher – noch einmal drücken schiebt weiter"));
+                if (at >= 0 && at < entries.Count - 1) list.Add(new SetupOption("down", "▶ Nach hinten", "eine Stelle später"));
+                if (_menu == "main") list.Add(new SetupOption("move", "→ Nach „Mehr …“", "in die Liste „Mehr …“ verschieben"));
+                if (_menu == "more") list.Add(new SetupOption("move", "→ In die Hauptauswahl", "in die Auswahl verschieben, die beim Halten läuft"));
+                // „Einrichten“ muss erreichbar bleiben – sonst ließe sich nichts mehr zurückstellen.
+                if (_entry != MenuCatalog.Setup || _menu == "choice")
+                    list.Add(new SetupOption("remove", "✕ Herausnehmen", "aus dem Menü entfernen – lässt sich jederzeit wieder aufnehmen"));
+                tail.Add(new SetupOption("back", "✓ Fertig", "zurück zum Menü"));
+                break;
+            }
+
+            case SetupStep.MenuAdd:
+                foreach (var e in Catalog(_menu))
+                {
+                    if (MenuList(_menu).Contains(e.Id)) continue;
+                    bool elsewhere = _menu != "choice" && MenuList(_menu == "main" ? "more" : "main").Contains(e.Id);
+                    list.Add(new SetupOption("a:" + e.Id, e.Label, e.Description
+                        + (elsewhere ? $"  (steht jetzt unter „{MenuName(_menu == "main" ? "more" : "main")}“ und zieht um)" : "")));
+                }
+                tail.Add(back);
+                break;
+
+            case SetupStep.Extras:
+                list.Add(new SetupOption("choice", "Klick-Auswahl: " + onOff(Settings.Mouse.ClickChoice),
+                    "An der zweiten Linie gedrückt halten: Linksklick · Rechtsklick · Doppelklick … laufen, Loslassen nimmt. Kurz drücken klickt links. (Nur bei „Halten & Loslassen“.)"));
+                list.Add(new SetupOption("hover", "Zeiger folgt der Linie: " + onOff(Settings.Mouse.HoverFollow),
+                    "Der Mauszeiger läuft mit – Webseiten zeigen, was unter ihm liegt (Vorschau, Menüs, Bedienleiste von Videos)."));
+                list.Add(new SetupOption("magnet", "Ziel-Magnet: " + onOff(Settings.Mouse.TargetMagnet),
+                    "Knöpfe, Links und Felder knapp neben dem gewählten Punkt werden sicher getroffen."));
+                tail.Add(back);
+                break;
         }
-        if (_allowCancel && step is SetupStep.Speed or SetupStep.Done)
-            list.Add(new SetupOption("cancel", "✕ Abbrechen", "nichts ändern und zurück"));
-        return list;
     }
 }

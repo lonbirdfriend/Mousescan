@@ -1,12 +1,26 @@
 ﻿# Mouse Scan
 
-**Den ganzen Windows-PC mit nur einem Taster bedienen.**
+**Assistive Software: den ganzen Windows-PC mit nur einem Taster bedienen.**
+
+Mouse Scan ist für Menschen gemacht, die Maus und Tastatur nicht oder nur mit Mühe benutzen können – wegen einer
+körperlichen Behinderung, einer Erkrankung oder im hohen Alter. Ein einziger Taster genügt (auch ein Kopf-, Fuß- oder
+Blinzelschalter): im Internet surfen, schreiben, Videos schauen, Programme starten. Es geht darum, **Barrieren
+abzubauen** – so viel wie möglich selbst tun zu können, ohne dass jemand anderes die Maus führt.
+
+Die Software ist so aufgebaut, dass sie **möglichst einfach zu bedienen** ist und zugleich die Möglichkeit bietet, den
+PC mit nur einer Taste **so effizient wie möglich** zu bedienen: Für den Anfang reicht eine einzige Regel (*jede
+Bewegung des Tasters nimmt, was gerade leuchtet*). Wer geübt ist, stellt sich Tempo und Menüs selbst zusammen – auch
+das nur mit dem Taster.
 
 Zum Klicken läuft eine Linie über den Bildschirm – drücken hält sie an, eine zweite Linie bestimmt die Höhe, und es
 wird geklickt. Kleine Knöpfe und Links zieht ein **Ziel-Magnet** an, damit man nicht pixelgenau treffen muss. Zum
 Schreiben gibt es die **Wortampel**, eine Ein-Taster-Tastatur nach dem T9-Prinzip mit Ampelfarben und Wortvorhersage.
 
-- 🖱 **Klicken** – Linien-Scan mit Ziel-Magnet, Doppel-/Rechtsklick, Ziehen, Seite zurück
+- 🖱 **Klicken** – Linien-Scan mit Ziel-Magnet, Seite zurück
+- 🎯 **Klick-Auswahl im Moment des Klicks** – kurz drücken klickt links; wer gedrückt hält, wählt *Rechtsklick ·
+  Doppelklick · Ziehen · Zeigen* und lässt los, wenn das Richtige leuchtet
+- 👆 **Hover** – der Mauszeiger folgt der Linie: Webseiten zeigen Vorschaubilder, Menüs und die Bedienleiste von
+  Videos (z. B. YouTube) wie bei einer echten Maus
 - ⇕ **Scrollen** – eigener Scroll-Modus: kurz tippen blättert weiter, die Scroll-Stelle ist markiert
 - ✍ **Schreiben** – Wortampel mit Wortvorschlägen (ergänzt Wörter und schlägt das nächste Wort vor, lernt mit);
   öffnet sich von selbst, wenn in ein Eingabefeld geklickt wurde,
@@ -17,20 +31,26 @@ Schreiben gibt es die **Wortampel**, eine Ein-Taster-Tastatur nach dem T9-Prinzi
 - 🔌 **Jeder Taster** – USB-Interface, Maustaste, Gamepad/Xbox Adaptive Controller, Software-Schalter (EyeCommander)
 - 🙈 **Ausblenden** – Taster lange halten blendet Mouse Scan aus (z. B. beim Film), ein Druck holt es zurück;
   bei Vollbild-Programmen geschieht das von selbst
-- 🧭 **Einrichtung per Taster** – Taster, Tempo und Bedienart lassen sich ohne Maus und fremde Hilfe einstellen
+- 🎚 **Eigenes Tempo für jeden Bereich** – Hauptauswahl, Klick-Auswahl, Listen, Linien, Zeilen, Tasten, Buchstaben:
+  Eine Vorschau läuft, *Schneller* und *Langsamer* stellen es ein
+- 🧩 **Eigene Menüs** – Reihenfolge ändern, Einträge herausnehmen, neue aus einer Auswahl mit Beschreibung aufnehmen
+  (Lauter/Leiser, Wiedergabe, neuer Tab, Vollbild, Größer/Kleiner …)
+- 🧭 **Einrichtung per Taster** – alles davon lässt sich ohne Maus und fremde Hilfe einstellen
 - ⬆ **Ein-Klick-Installation** ohne Adminrechte, automatische Updates
 
 > Konzept, Recherche und Designentscheidungen: [docs/KONZEPT.md](docs/KONZEPT.md)
 
 ![Klicken – Ruhezustand](docs/img/klicken-ruhe.png)
 ![Klicken – die Linie läuft](docs/img/klicken-linie.png)
+![Klick-Auswahl – an der zweiten Linie gedrückt halten](docs/img/klick-auswahl.png)
 ![Scroll-Modus](docs/img/scrollen.png)
 ![Wortampel – Farbzeilen laufen](docs/img/wortampel-zeilen.png)
 ![Wortampel – Wortvorschläge](docs/img/wortampel-woerter.png)
 ![Wortampel – Buchstabenebene (helles Design)](docs/img/wortampel-buchstaben-hell.png)
 ![Befehle („Feld 0“)](docs/img/wortampel-befehle.png)
 
-<img src="docs/img/einrichtung-taster.png" width="420" alt="Einrichtung: Taster zweimal drücken"> <img src="docs/img/einrichtung-tempo.png" width="420" alt="Einrichtung: die Auswahl läuft von selbst">
+<img src="docs/img/einrichtung-taster.png" width="420" alt="Einrichtung: Taster zweimal drücken"> <img src="docs/img/einrichtung-uebersicht.png" width="420" alt="Einrichtung: Übersicht – die Auswahl läuft von selbst">
+<img src="docs/img/einrichtung-tempo.png" width="420" alt="Tempo eines Bereichs mit laufender Vorschau"> <img src="docs/img/einrichtung-menue.png" width="420" alt="Ein Menü anpassen: verschieben, herausnehmen, hinzufügen">
 
 Die Bilder erzeugt die App selbst mit Beispieldaten: `MouseScan.exe --screenshots <Ordner>`.
 
@@ -40,7 +60,8 @@ Die Bilder erzeugt die App selbst mit Beispieldaten: `MouseScan.exe --screenshot
    (Keine Adminrechte, .NET muss nicht installiert sein.)
 2. Beim ersten Start führt die **Einrichtung** durch drei Fragen – komplett mit dem Taster: Taster zweimal drücken,
    dann läuft die Auswahl (Tempo, Bedienart, Start mit Windows) langsam von selbst, und Drücken nimmt, was leuchtet.
-   Später jederzeit wieder über *Mehr … → Einrichten*.
+   Später jederzeit wieder über *Mehr … → Einrichten* – dort lässt sich alles anpassen (siehe
+   [Selbst anpassen](#selbst-anpassen)).
 
 **Updates** kommen automatisch: Mouse Scan lädt sie im Hintergrund und installiert sie beim nächsten Start –
 nie mitten in der Bedienung. Wer nicht warten will: Symbol im Infobereich → *Update jetzt installieren*.
@@ -61,8 +82,17 @@ Deinstallieren: Windows-Einstellungen → Apps → Mouse Scan.
 3. **Drücken**, wenn sie über dem Ziel ist – es wird geklickt. Liegt ein Knopf oder Link knapp daneben, wird er grün
    eingerahmt und getroffen (Ziel-Magnet).
 
-Die Linie bleibt genau dort stehen, wo sie beim Drücken ist. War sie schon zu weit: Taster **gedrückt halten** –
-sie läuft langsam zurück, Loslassen übernimmt. Sehr langes Halten bricht ab.
+**Klick-Auswahl:** Beim dritten Schritt entscheidet sich, *wie* geklickt wird. Kurz drücken und loslassen ist ein
+Linksklick. Wer **gedrückt hält**, sieht direkt am Ziel und in der Leiste *Linksklick · Rechtsklick · Doppelklick ·
+Ziehen · Zeigen* laufen – **loslassen** nimmt, was leuchtet. Bis zum Ende gehalten („✕ nicht klicken“) passiert nichts.
+„Ziehen“ nimmt die Stelle als Start und lässt die Linien noch einmal für das Ziel laufen.
+
+**Hover:** Während die zweite Linie läuft, folgt ihr der Mauszeiger. Webseiten und Programme reagieren darauf wie auf
+eine echte Maus – Vorschaubilder, aufklappende Menüs, die Bedienleiste eines Videos. „Zeigen“ in der Klick-Auswahl
+lässt den Zeiger dort stehen, ohne zu klicken.
+
+Die Linie bleibt genau dort stehen, wo sie beim Drücken ist. War die erste Linie schon zu weit: Taster **gedrückt
+halten** – sie läuft langsam zurück, Loslassen übernimmt. Sehr langes Halten bricht ab.
 
 **Alles andere:** Taster **halten** – in der Leiste laufen *Klicken · Scrollen · Schreiben · Seite zurück ·
 Doppelklick · Rechtsklick · Mehr …* – **loslassen** nimmt, was leuchtet. Wer bis zum Ende hält, landet auf
@@ -97,12 +127,52 @@ das nächste vor („guten“ → „Morgen“). Ein Vorschlag schreibt das ganz
 mit, was oft geschrieben wird.
 
 In der Bedienart **„Nur Tippen“** läuft alles von selbst, und jedes Drücken nimmt, was gerade leuchtet – für alle,
-denen Halten schwerfällt (Ausblenden dort: Taster aus dem Ruhezustand 3 s halten). Die komplette Anleitung steht in
-der App unter *Einstellungen → Hilfe*.
+denen Halten schwerfällt (Ausblenden dort: Taster aus dem Ruhezustand 3 s halten; Drücken an der zweiten Linie klickt
+sofort, Doppel- und Rechtsklick stehen im Menü). Die komplette Anleitung steht in der App unter
+*Einstellungen → Hilfe*.
+
+## Selbst anpassen
+
+Alles hier geht **mit dem Taster**: *Mehr … → Einrichten* öffnet eine Übersicht, deren Auswahl langsam von selbst
+läuft – Drücken nimmt, was leuchtet. Gespeichert wird erst mit „Fertig“. (Betreuende finden dasselbe mit der Maus
+unter *Einstellungen*.)
+
+**Tempo – für jeden Bereich einzeln.** Das Grundtempo (*Langsam · Mittel · Schnell*) gilt für alles. Davon ausgehend
+lässt sich jeder Bereich schneller oder langsamer stellen: was man oft benutzt und gut kennt, darf schneller laufen.
+Zu jedem Bereich läuft eine **Vorschau** im eingestellten Tempo; *Schneller* und *Langsamer* ändern es stufenweise,
+*Passt so* übernimmt.
+
+| Bereich | Was dort läuft |
+|---|---|
+| Hauptauswahl | Klicken · Scrollen · Schreiben … (beim Halten) |
+| Klick-Auswahl | Linksklick · Rechtsklick · Doppelklick … (beim Halten an der zweiten Linie) |
+| Listen | „Mehr …“, Fenster, Programme, Befehle und Wörter beim Schreiben |
+| Linien | die beiden Linien beim Klicken |
+| Tastatur: Zeilen / Tasten / Buchstaben | die drei Ebenen der Wortampel |
+
+**Menüs – Reihenfolge und Inhalt.** Für *Hauptauswahl*, *Mehr …* und *Klick-Auswahl* gilt: Einträge nach vorn oder
+hinten schieben, herausnehmen oder neue aus einer Auswahl aufnehmen – jeder mit einer kurzen Beschreibung. Fest sind
+nur „Klicken“ vorn, „Mehr …“ am Ende und „Linksklick“ als erstes Feld der Klick-Auswahl, damit kurzes Tippen immer
+dasselbe bedeutet. „Einrichten“ lässt sich verschieben, aber nicht entfernen.
+
+Zur Auswahl stehen neben den Standard-Einträgen unter anderem: *Seite vor · Neu laden · Neuer Tab · Nächster Tab ·
+Tab schließen · Vollbild · Wiedergabe/Pause · Lauter · Leiser · Ton aus/an · Größer · Kleiner · Enter · Nächstes Feld ·
+Kopieren · Einfügen · Desktop zeigen · Mittelklick · Zeigen*. Lauter, Leiser, Größer und Kleiner bleiben nach dem
+Auslösen markiert – noch einmal drücken (oder halten) stellt weiter.
 
 **Für Betreuungspersonen:** `Strg + linke Alt + P` Pause · `Strg + linke Alt + E` Einstellungen · Symbol im Infobereich.
-Unter *Einstellungen → Bedienung & Tempo* misst ein 30-Sekunden-Reaktionstest passende Zeiten.
 Tipp: Das Taster-Interface auf **F13–F24** stellen, dann bleibt die normale Tastatur frei.
+
+## Mitmachen & Rückmeldungen
+
+Mouse Scan soll im Alltag wirklich helfen – das gelingt nur mit Rückmeldungen aus der Praxis. **Wir freuen uns über
+jeden Hinweis:** auf Fehler, auf Stellen, an denen die Bedienung hakt, und auf Dinge, die fehlen. Gern entwickeln wir
+die Software für Nutzerinnen und Nutzer weiter – auch für einzelne Bedürfnisse (ein anderer Taster, ein eigener
+Menüeintrag, ein anderes Tastatur-Layout).
+
+- Fehler und Wünsche: [Issue anlegen](https://github.com/lonbirdfriend/Mousescan/issues) – am besten mit kurzer
+  Beschreibung, was getan wurde und was passiert ist. Das Protokoll liegt unter `%APPDATA%\MouseScan\logs`.
+- Eigene Änderungen: als Pull Request, siehe [Änderungen einbringen](#änderungen-einbringen).
 
 ## Andere Programme anbinden
 
@@ -126,7 +196,7 @@ dotnet run --project src/MouseScan.App
 
 | Ordner | Inhalt |
 |---|---|
-| `src/MouseScan.Core` | plattformunabhängige Logik: Scan-Navigator, Bedienarten, Wortampel, Linien-Scan, Ziel-Magnet, Filter, Wortvorhersage (automatisch getestet) |
+| `src/MouseScan.Core` | plattformunabhängige Logik: Scan-Navigator, Bedienarten, Wortampel, Linien-Scan, Klick-Auswahl, Ziel-Magnet, Menü-Katalog, Einrichtung, Filter, Wortvorhersage (automatisch getestet) |
 | `src/MouseScan.App` | Windows-Teil: globale Taster-Erfassung, SendInput, UI Automation, AppBar, Oberfläche, Updates |
 | `tests/` | xUnit-Tests des Kerns |
 | `build/` | Paketierung (`pack.ps1`), Icon-Erzeugung |
