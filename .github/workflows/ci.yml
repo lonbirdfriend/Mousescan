@@ -1,13 +1,25 @@
-# Baut und testet bei jedem Push und Pull Request.
+# Baut und testet jeden Pull Request nach main.
+# Nach main kommt nichts direkt: Änderungen laufen über einen Pull Request, der erst nach grüner Prüfung
+# von Hand gemergt wird (Schutzregel für main – siehe README, Abschnitt „Änderungen einbringen“).
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Ein neuer Push in denselben Pull Request bricht den laufenden Durchgang ab.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   build:
+    # Unter diesem Namen erscheint die Prüfung im Pull Request und in der Schutzregel.
+    name: Bauen und Testen
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

@@ -113,6 +113,22 @@ dotnet run --project src/MouseScan.App
 | `build/` | Paketierung (`pack.ps1`), Icon-Erzeugung |
 | `.github/workflows` | CI (Build + Test) und Release (Installer + Update-Feed) |
 
+### Änderungen einbringen
+
+Nach `main` wird nicht direkt gepusht. Jede Änderung läuft über einen Pull Request:
+
+```powershell
+git switch -c mein-thema main          # eigener Zweig
+git push -u origin mein-thema          # GitHub zeigt den Link zum Pull Request
+```
+
+Für jeden Pull Request baut und testet die CI (Prüfung **„Bauen und Testen“**). Ist sie grün, wird der Pull Request
+auf GitHub von Hand über **Merge** bestätigt – erst dann ist die Änderung in `main`.
+
+Erzwungen wird das durch eine Schutzregel für `main` (GitHub: *Settings → Rules → Rulesets*): Pull Request nötig,
+Prüfung „Bauen und Testen“ muss bestanden sein, kein Force-Push, kein Löschen. Soll zusätzlich eine zweite Person
+freigeben, dort „Required approvals“ auf 1 setzen (den eigenen Pull Request kann man auf GitHub nicht selbst freigeben).
+
 ### Release veröffentlichen
 
 ```powershell
