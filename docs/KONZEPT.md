@@ -228,8 +228,8 @@ Farben weiter.
 - **Taster**: jede Taste (USB-Interfaces), Maustaste (nicht links), Gamepad/**Xbox Adaptive Controller** (XInput).
 - **Software-Schalter**: EyeCommander (Blinzeln), Kamera-/Sprachschalter – simulierte Tasten werden akzeptiert.
 - **Lokale Schnittstelle** (Named Pipe `MouseScan.Switch`, nur aktueller Benutzer):
-  `MouseScan.exe --signal tap|down|up|pause|settings|setup|mouse|keyboard|sleep` – für AutoHotkey, Stream Deck, Arduino
-  (`sleep` blendet aus, `setup` öffnet die Einrichtung).
+  `MouseScan.exe --signal tap|down|up|pause|settings|setup|mouse|keyboard|sleep|quit` – für AutoHotkey, Stream Deck,
+  Arduino (`sleep` blendet aus, `setup` öffnet die Einrichtung, `quit` beendet Mouse Scan sauber).
 - Ausgabe über `SendInput` → funktioniert mit jeder Anwendung, auch Grid 3/OptiKey parallel.
 
 ---
@@ -245,8 +245,8 @@ Farben weiter.
 - **Pause** endet automatisch; offene Einstellungen schließen sich nach 10 min ohne Eingabe.
 - Eingangsfilter wertet gebündelt ankommende Flanken korrekt (kein verlorener Druck, wenn die Oberfläche kurz hängt).
 - Nach Abbruch von Einstellungen/Reaktionstest gilt wieder der gespeicherte Taster; in offenen Dialogen löst der Taster keine Knöpfe aus.
-- Kernlogik automatisch getestet (82 Tests: Navigator, beide Bedienarten, Linien-Scan, Scroll-Modus, Ziel-Magnet,
-  Wortvorhersage, Ausblenden, Einrichtung per Taster,
+- Kernlogik automatisch getestet (86 Tests: Navigator, beide Bedienarten, Linien-Scan, Scroll-Modus, Ziel-Magnet,
+  Wortvorhersage, Ausblenden, Einrichtung per Taster, Autostart-Regel,
   Einstellungs-Migration). Alte Einstellungsdateien werden übernommen – Taster und Tempo bleiben erhalten.
 - Die oberste Ebene wird bei jedem Öffnen frisch aufgebaut – Anzeige, Ansage und Auswahl der Wortvorschläge
   stimmen immer überein.
@@ -260,8 +260,21 @@ Farben weiter.
   ③ Bedienart. ④ Start mit Windows. Die Auswahl läuft bewusst langsam von selbst (mindestens 2 s je Feld), Drücken
   nimmt, was leuchtet; Anklicken mit der Maus geht auch. Warnung, wenn eine normale Taste (Leertaste/Enter) als
   Taster eingelernt wird. Jederzeit wieder erreichbar über „Mehr … → Einrichten“ oder das Symbol im Infobereich.
-- **Auto-Update:** Tag `v1.2.3` pushen → GitHub Actions baut, testet, packt (`vpk`) und veröffentlicht ein Release.
-  Installierte Versionen laden Updates im Hintergrund und installieren beim nächsten Neustart – nie mitten in der Bedienung.
+- **Autostart:** Eintrag im „Run“-Schlüssel des Benutzers (keine Adminrechte), gesetzt in der Einrichtung oder den
+  Einstellungen, entfernt bei der Deinstallation. Beim Start wird er abgeglichen: Die installierte Version übernimmt
+  ihn von einer anderen Kopie, eine Entwicklungs- oder USB-Kopie nimmt ihn der Installation nicht weg, ein Eintrag
+  auf eine gelöschte Kopie wird repariert. Der Pfad bleibt über Updates hinweg gleich.
+- **Veröffentlichen:** Tag `v1.2.3` auf `main` pushen → GitHub Actions prüft (Version, Stand liegt auf `main`), testet,
+  packt (`vpk`) und veröffentlicht das Release mit Installer, portabler ZIP und Update-Feed. Jeder Pull Request baut
+  den Installer zur Probe mit.
+- **Auto-Update:** Installierte Versionen suchen kurz nach dem Start und danach alle sechs Stunden, laden im
+  Hintergrund (meist nur ein kleines Delta) und installieren **beim nächsten Programmstart** – also in der Regel beim
+  nächsten Einschalten des PCs, nie mitten in der Bedienung. Wird Mouse Scan über das Menü beendet, installiert es
+  das Update still und bleibt beendet. Betreuende können es über das Symbol im Infobereich sofort einspielen.
+  Signale (`--signal …`) und ein zweiter Programmstart lösen bewusst keine Installation aus – sonst würde ein über
+  die Schnittstelle angebundener Taster das laufende Mouse Scan beenden.
+- **Update-Quelle:** das GitHub-Repository des Builds; alternativ ein Ordner/Netzlaufwerk oder eine Web-Adresse mit
+  dem Update-Feed (Einrichtungen ohne GitHub-Zugang, lokale Tests).
 - Einstellungen/Wörter in `%APPDATA%\MouseScan` (überleben Updates und Neuinstallation).
 
 ---

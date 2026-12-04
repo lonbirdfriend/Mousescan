@@ -42,7 +42,14 @@ Die Bilder erzeugt die App selbst mit Beispieldaten: `MouseScan.exe --screenshot
    dann läuft die Auswahl (Tempo, Bedienart, Start mit Windows) langsam von selbst, und Drücken nimmt, was leuchtet.
    Später jederzeit wieder über *Mehr … → Einrichten*.
 
-Updates kommen automatisch und werden beim nächsten Neustart von Mouse Scan installiert.
+**Updates** kommen automatisch: Mouse Scan lädt sie im Hintergrund und installiert sie beim nächsten Start –
+nie mitten in der Bedienung. Wer nicht warten will: Symbol im Infobereich → *Update jetzt installieren*.
+
+**Autostart:** In der Einrichtung „Mit Windows starten“ mit *Ja* beantworten (oder später unter
+*Einstellungen → Allgemein*), dann ist der PC gleich nach dem Anmelden mit dem Taster bedienbar.
+
+Windows warnt beim ersten Start des Installers womöglich („Der Computer wurde durch Windows geschützt“), weil er
+noch nicht signiert ist: *Weitere Informationen* → *Trotzdem ausführen*.
 Deinstallieren: Windows-Einstellungen → Apps → Mouse Scan.
 
 ## Bedienung in Kürze (Bedienart „Halten & Loslassen“)
@@ -100,7 +107,7 @@ Tipp: Das Taster-Interface auf **F13–F24** stellen, dann bleibt die normale Ta
 ## Andere Programme anbinden
 
 ```powershell
-MouseScan.exe --signal tap      # oder: down | up | pause | settings | setup | mouse | keyboard | sleep
+MouseScan.exe --signal tap      # oder: down | up | pause | settings | setup | mouse | keyboard | sleep | quit
 ```
 
 Die Befehle gehen über die lokale Named Pipe `MouseScan.Switch` (nur für den angemeldeten Benutzer) –
@@ -141,16 +148,34 @@ Erzwungen wird das durch eine Schutzregel für `main` (GitHub: *Settings → Rul
 Prüfung „Bauen und Testen“ muss bestanden sein, kein Force-Push, kein Löschen. Soll zusätzlich eine zweite Person
 freigeben, dort „Required approvals“ auf 1 setzen (den eigenen Pull Request kann man auf GitHub nicht selbst freigeben).
 
+Jeder Pull Request baut außerdem probeweise den Installer (Prüfung „Installer (Probe)“). Die `Setup.exe` dieses
+Stands liegt fünf Tage als Artefakt am CI-Lauf und lässt sich so vor dem Mergen ausprobieren.
+
 ### Release veröffentlichen
 
+Ein Release entsteht aus einem Tag auf `main` – also erst, wenn alles per Pull Request gemergt ist:
+
 ```powershell
+git switch main
+git pull
 git tag v0.2.0
 git push origin v0.2.0
 ```
 
-GitHub Actions baut, testet, erzeugt mit [Velopack](https://velopack.io) den Installer und legt ein Release an.
-Die Update-Quelle wird dabei automatisch auf dieses Repository gesetzt.
+GitHub Actions prüft Version und Stand (nur `main`), testet, erzeugt mit [Velopack](https://velopack.io) den Installer
+und veröffentlicht das Release samt Update-Feed. Installierte Versionen holen es sich von selbst; die Update-Quelle
+wird beim Bauen automatisch auf dieses Repository gesetzt. Eine Version mit Zusatz (`v0.3.0-beta.1`) wird als
+Vorabversion veröffentlicht und nur an Installationen verteilt, die „Vorabversionen erhalten“ eingeschaltet haben.
+
 Optional: Code-Signatur (z. B. Azure Trusted Signing) in `release.yml` aktivieren, um SmartScreen-Warnungen zu vermeiden.
+
+**Updates lokal testen** (ohne GitHub): zwei Versionen in denselben Ordner packen, die ältere als portable Fassung
+starten – sie findet die neuere über den Ordner als Update-Quelle.
+
+```powershell
+./build/pack.ps1 -Version 0.9.1 -RepoUrl C:\Temp\feed -OutputDir C:\Temp\feed   # Portable.zip sichern und entpacken
+./build/pack.ps1 -Version 0.9.2 -RepoUrl C:\Temp\feed -OutputDir C:\Temp\feed
+```
 
 ## Datenschutz
 
