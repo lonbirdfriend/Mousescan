@@ -1,0 +1,267 @@
+﻿# Mouse Scan – Konzept
+
+Ziel: Menschen mit schweren Körperbehinderungen bedienen den **ganzen Windows-PC mit einem einzigen Taster**.
+Verfügbare Signale: *gedrückt*, *losgelassen* und die Dauer dazwischen.
+
+Dieses Dokument fasst Recherche, Designentscheidungen und offene Punkte zusammen. Nach zwei Iterationen mit
+unabhängigem Usability-Review folgte ein Praxistest, der zu einer deutlichen Vereinfachung führte: zwei statt vier
+Bedienarten, Linien-Scan als Hauptweg zum Klicken, kürzere Menüs. Maßstab: Auch ältere Menschen sollen ohne lange
+Gewöhnung zurechtkommen.
+
+---
+
+## 1. Recherche: Was gibt es schon?
+
+| Lösung | Plattform | Was sie gut macht | Grenzen für unseren Zweck |
+|---|---|---|---|
+| **Windows-Bildschirmtastatur** (Scan-Modus) | Windows | eingebaut, kostenlos | nur Tastatur, kein Maus-/Element-Scan, kaum einstellbar |
+| **Grid 3** (Smartbox) | Windows | Profi-UK-Software, Computer-Steuerung per Switch, „Radar“-Maus | kommerziell, komplex, teuer |
+| **OptiKey** | Windows, Open Source (GPL-3.0) | hervorragende Bildschirmtastatur | auf Augensteuerung ausgelegt, Taster-Scanning nur am Rand |
+| **SwitchWedge / ClickScan** | Windows, frei | Auto-Scan für Taster-Interfaces | veraltet, keine Elementerkennung |
+| **iOS Switch Control** | Apple | Element-Scan, Punkt-Scan mit Fadenkreuz, „Hold Duration“, „Ignore Repeat“ | nur Apple-Geräte |
+| **Android Switch Access** | Android | Element-, Gruppen- und **Punkt-Scan** (Linien), Kamera-Schalter | nur Android |
+| **Ace Centre** (EyeCommander, pasco, Echo) | Windows/iOS, teils Open Source | Blinzeln als Schalter, auditives Scannen | Ergänzung, keine PC-Steuerung |
+
+**Erkenntnisse, die ins Design eingeflossen sind**
+
+- Mobilsysteme erkennen Bedienflächen und scannen sie direkt. Unter Windows melden Programme und Webseiten ihre
+  Bedienflächen aber sehr unterschiedlich gut – ein reiner Element-Scan war im Praxistest unzuverlässig.
+- Der Linien-/Punkt-Scan funktioniert dagegen überall gleich. Mouse Scan nutzt ihn als Hauptweg und die erkannten
+  Bedienflächen nur als Hilfe beim Treffen (**Ziel-Magnet**).
+- Etablierte Filter: *Hold Duration* (Mindestdruck), *Ignore Repeat* (Wiederholsperre), Reaktionsausgleich.
+- Nicht jeder kann kontrolliert halten → neben „Halten & Loslassen“ gibt es „Nur Tippen“. Mehr Varianten
+  machten die Bedienung im Test schwerer zu erklären, nicht leichter.
+
+Quellen: [OptiKey](https://github.com/OptiKey/OptiKey) ·
+[SwitchWedge](https://sites.google.com/site/jamjolu/Home/switchwedge) ·
+[ClickScan](https://sites.google.com/site/jamjolu/clickscan) ·
+[Android Switch Access](https://support.google.com/accessibility/android/answer/6301497) ·
+[iOS Switch Control](https://support.apple.com/guide/iphone/set-up-switch-control-iph400b2f114/ios) ·
+[Grid 3 Maus/Zeiger](https://hub.thinksmartbox.com/knowledgebase/mouse-and-pointer-settings-in-grid-3) ·
+[Windows: Bildschirmtastatur](https://support.microsoft.com/en-us/help/14202) ·
+[Ace Centre](https://acecentre.org.uk/resources/echo) ·
+[Switch access scanning (Wikipedia)](https://en.wikipedia.org/wiki/Switch_access_scanning) ·
+[UI Automation Security (uiAccess)](https://learn.microsoft.com/windows/win32/winauto/uiauto-securityoverview) ·
+[Velopack + GitHub Actions](https://docs.velopack.io/distributing/github-actions)
+
+---
+
+## 2. Grundprinzipien
+
+1. **Eine Regel für alles.** *Jede Bewegung des Tasters nimmt, was gerade leuchtet.* Tastatur und alle Menüs laufen
+   über denselben `ScanNavigator` – wer eine Ebene bedienen kann, kann alle bedienen. Es gibt keine versteckten
+   Gesten (kein „1,5 s halten = zurück“), die man auswendig wissen müsste.
+2. **Fehler dürfen nichts kosten.** Am **Ende** jeder Ebene steht ein neutrales Feld (✕ schließen / ↩ zurück):
+   Wer zu lange hält oder nichts trifft, landet dort, und nichts passiert. Zeitablauf schließt ohne Aktion, nach
+   einem Moduswechsel wird das folgende Loslassen verschluckt.
+3. **Das Wichtigste zuerst, wenig Auswahl.** Kurz tippen macht in jedem Modus das Häufigste: klicken, ein Stück
+   weiterscrollen, Befehle öffnen. Die Menüs enthalten nur, was im Alltag gebraucht wird; Seltenes liegt unter „Mehr …“.
+4. **Feste Reihenfolgen.** Positionen ändern sich nicht – Rhythmus und Gewöhnung zählen mehr als ein theoretisch
+   kürzerer Weg. Die Zeile mit den Wortvorschlägen ist deshalb immer da (auch wenn gerade nichts passt), damit die
+   Farbzeilen ihre Zeiten behalten.
+5. **Farbe nie allein.** Jede Wortampel-Zeile hat Farbe **und** Form (● ▲ ■ ◆) **und** Position/Nummer.
+6. **Nichts verdecken.** Die Leiste meldet sich als Windows-AppBar an; maximierte Fenster rücken darüber.
+7. **Die Leiste sagt, was zu tun ist.** Beim Linien-Scan steht groß da, was gerade passiert und was Drücken bewirkt.
+8. **Betreuende sind Nutzer zweiter Ordnung.** Ein-Klick-Installation, Ein-Seiten-Einrichtung, Pause, die
+   von selbst endet, Hilferuf.
+
+---
+
+## 3. Bedienung
+
+Es gibt zwei Bedienarten. Frühere Versionen hatten vier (Automatisch, Wortampel, Invers, Schritt) mit zusätzlichen
+Halte-Gesten – das war im Test schwer zu durchschauen und wurde gestrichen.
+
+| Bedienart | Ablauf | Für wen |
+|---|---|---|
+| **Halten & Loslassen** (Standard) | Wird der Taster gedrückt, läuft die Markierung, **solange er gehalten wird** – Loslassen nimmt, was leuchtet. Eine Ebene, die beim Loslassen beginnt, läuft **von selbst** – Drücken nimmt. Kurz tippen nimmt das erste Feld („Feld 0“): im Klick-Modus *Klicken*, beim Schreiben *Befehle*. | die meisten; zwei Tasterbewegungen wählen zwei Ebenen |
+| **Nur Tippen** | Alles läuft von selbst, jedes Drücken nimmt, was leuchtet. Halten hat keine Bedeutung. | wer nicht kontrolliert halten oder loslassen kann |
+
+**Feld 0:** Das erste Feld der obersten Ebene leuchtet nur so lange, wie ein kurzes Tippen dauern darf
+(Einstellung „Kurz tippen“, Standard 0,5 s). Es gibt dadurch keine eigene Tipp-Erkennung – auch das Tippen folgt der
+einen Regel.
+
+**Ende einer Ebene:** Ein gehaltener Durchlauf läuft einmal; danach bleibt die Markierung auf dem Schlussfeld stehen
+(ganz oben „✕ schließen“, sonst „↩ zurück“) und Loslassen geht nur eine Ebene zurück. Eine von selbst laufende Ebene
+läuft zwei Runden und schließt dann ohne Aktion. Ein verlorenes Loslassen (Taster meldet zweimal „gedrückt“) startet
+die Ebene neu, statt etwas auszuwählen.
+
+**Wiederholbare Befehle** (Löschen, Pfeile) lösen sofort einmal aus und wiederholen, solange gehalten wird (begrenzt
+auf 10 s bzw. 25×); danach bleibt die Markierung auf dem Befehl stehen – einfach noch einmal drücken.
+
+**Filter für beide Bedienarten:** Entprellung · Mindestdruckdauer (mit echtem Zeitstempel) · Wiederholsperre gegen
+Nachzucken · Reaktionsausgleich (120 ms, nur für Menüfelder – die Linie bleibt stehen, wo sie ist). Der Zeitstempel stammt direkt aus dem Tastatur-/Maus-Hook.
+
+**Hilferuf aus jedem Zustand:** Taster lange halten (Standard 8 s); ein roter Balken zeigt den Fortschritt. Weil in
+„Halten & Loslassen“ das Halten zur Bedienung gehört, zählt die Zeit dort nicht, solange eine Markierung läuft. Ist
+der Durchlauf zu Ende, genügen 60 % der Hilfe-Zeit (mind. 5 s) – die Leiste sagt dann „weiter halten ruft Hilfe“.
+Normales Schreiben, Scrollen oder Löschen löst so keinen Fehlalarm aus. Beenden nur durch 2 s Halten oder einen
+Klick – ein Zucken beendet den Alarm nicht.
+
+---
+
+## 4. Klicken (Linien-Scan mit Ziel-Magnet)
+
+Der Linien-Scan ist der Hauptweg: Er sieht auf jeder Webseite und in jedem Programm gleich aus und hängt nicht davon
+ab, wie gut ein Programm seine Bedienflächen meldet. (Der frühere Element-Scan mit Gruppen war je nach Seite
+unterschiedlich lang und unzuverlässig; er wurde entfernt.)
+
+1. **Kurz tippen** – eine senkrechte Linie läuft nach rechts (nach kurzer Startpause; hin und zurück, kein Sprung).
+2. **Drücken** hält sie genau dort an, wo sie zu sehen ist – es wird nichts zurückgerechnet (ein Sprung der Linie
+   war im Praxistest irritierender als die eigene Reaktionszeit). War sie schon zu weit: Taster gedrückt halten –
+   nach einer halben Sekunde läuft sie langsam dorthin zurück, wo sie herkam; Loslassen übernimmt.
+   Sehr langes Halten bricht ab („Loslassen bricht jetzt ab“).
+3. Eine waagerechte Linie läuft nach unten. **Drücken** – es wird sofort geklickt. Kein Bestätigungsmenü.
+
+**Ziel-Magnet:** Während die Linien laufen, liest Mouse Scan im Hintergrund per UI Automation die Knöpfe, Links und
+Eingabefelder des aktiven Fensters. Liegt eines davon höchstens 16 px neben dem Fadenkreuz, wird es grün eingerahmt
+und beim Drücken sicher getroffen. Große Flächen (ganze Seiten, Listen) ziehen nicht an. Meldet ein Programm nichts,
+wird einfach der gewählte Punkt geklickt – der Magnet ist eine Hilfe, keine Voraussetzung.
+
+**Menü (Taster halten, loslassen nimmt):** Klicken · Scrollen · Schreiben · Seite zurück · Doppelklick ·
+Rechtsklick · Mehr … – **Mehr:** Ziehen · Fenster wechseln · Programme · Esc · Fenster schließen · Ruhemodus ·
+Hilfe rufen.
+
+- **Doppelklick/Rechtsklick/Ziehen** starten den Linien-Scan und gelten nur für den nächsten Klick.
+- **Nach einem Klick in ein Eingabefeld** öffnet sich die Wortampel von selbst – aber nur, wenn der Klickpunkt
+  wirklich im Feld liegt. Dass irgendwo ein Eingabefeld den Fokus hat (etwa die Adresszeile nach einem Klick auf
+  einen Tab), reicht nicht. Weil Webseiten Suchfelder oft erst beim Anklicken fertig aufbauen, wird bis zu dreimal
+  nachgesehen.
+- **Nach Enter** (z. B. Suche abschicken) geht es von selbst zurück zum Klicken, wenn kein Eingabefeld mehr aktiv ist.
+
+**Scroll-Modus.** Scrollen braucht zwei Angaben: *wo* und *wohin*. Beides in ein Menü zu packen („Runter“ und
+„Hoch“ neben „Klicken“) war im Praxistest unklar. Deshalb ist Scrollen ein eigener Modus mit derselben Regel wie
+überall:
+
+- Beim Öffnen wählt Mouse Scan die Scroll-Stelle selbst – die Mitte des aktiven Fensters, dort liegt fast immer der
+  Inhalt – und markiert sie mit ⇕.
+- **Kurz tippen = ein Stück runter** (Standard: etwa eine halbe Bildschirmseite, gleitend). Lesen heißt: tippen,
+  lesen, tippen.
+- **Halten:** Runter · Hoch · Klicken · Andere Stelle. „Klicken“ führt zurück in den Klick-Modus; „Andere Stelle“
+  wählt mit den beiden Linien einen anderen Bereich (z. B. eine Liste am Rand) – dabei wird nicht geklickt.
+- In „Nur Tippen“ bleibt die Markierung nach einem Schritt auf Runter/Hoch stehen: weiterdrücken scrollt weiter.
+
+**Startmenü und Alt+Tab** würden die Overlays verdecken. Deshalb bringt Mouse Scan eigene Listen mit:
+**Programme** (aus den Startmenü-Verknüpfungen, häufig benutzte zuerst) und **Fenster wechseln**.
+
+---
+
+## 5. Schreiben (Wortampel)
+
+Oberste Ebene (feste Reihenfolge): **Befehle (Feld 0) · Wörter ✎ · Grün ● · Gelb ▲ · Rot ■ · Grün ◆ · ✕**
+
+| Zeile | Tasten |
+|---|---|
+| Grün ● | 1 abc · 2 def |
+| Gelb ▲ | 3 ghi · 4 jkl · 5 mno |
+| Rot ■ | 6 pqrs · 7 tuv · 8 wxyz |
+| Grün ◆ | 9 äöüß · . , ? ! |
+
+Ein Buchstabe in „Halten & Loslassen“: **halten** bis die Farbe leuchtet – **loslassen** – die Tasten laufen –
+**drücken** auf der Taste – gehalten laufen ihre Buchstaben – **loslassen** schreibt. Kurz getippt schreibt eine
+Taste ihren ersten Buchstaben. Wer bei den Buchstaben zu lange hält, landet auf „↩ zurück“ und ist wieder bei den
+Tasten der Zeile, nicht am Anfang.
+
+Ein zweites Layout „nach Häufigkeit“ (e n i / s r a …) ist ca. 20 % schneller; eigene Layouts als JSON.
+
+**Befehle (Feld 0, kurz tippen):** Leerzeichen · Löschen · Enter · Groß · Zahlen · Zeichen · Klicken · Mehr … –
+**Mehr:** ◀ · ▶ · Wort löschen · Rückgängig · Tab · Ruhemodus · Hilfe rufen. Zahlen und Zeichen bleiben für mehrere
+Eingaben offen.
+
+**Wortvorhersage:** Die Zeile „Wörter“ steht direkt nach den Befehlen – ein Vorschlag spart meist mehrere
+Buchstaben, deshalb lohnt der eine Takt, den die Farbzeilen dadurch später kommen.
+
+- **Ergänzen:** zum angefangenen Wort die passenden Wörter (Grundwortschatz mit rund 2.200 Wörtern der Alltagssprache).
+- **Nächstes Wort:** nach einem Wort das, was meist folgt („guten“ → „Morgen“, „ich“ → „möchte · habe · bin“), am
+  Satzanfang typische Anfänge. Grundlage ist eine Liste häufiger Wendungen (`wendungen-de.txt`).
+- **Lernt mit:** eigene Wörter und Wortfolgen steigen mit jeder Verwendung; neue Wörter erscheinen erst nach
+  **zweimaliger** Verwendung (Tippfehler-Schutz). Alles bleibt lokal in `woerter.json`.
+- Ein Vorschlag schreibt das Wort samt Leerzeichen; ein Satzzeichen danach rückt von selbst ans Wort.
+- **In Passwortfeldern weder Vorschläge noch Lernen.**
+
+**Sichtbarkeit:** Leiste als AppBar (Platz reserviert; maximierte Fenster rücken darüber) · liegt das Feld eines
+nicht maximierten Fensters hinter der Tastatur, wird das Fenster nach oben geschoben und beim Verlassen zurückgesetzt ·
+**Mitschreibzeile** zeigt den Text des fokussierten Feldes (per UIA) · blauer Rahmen um das aktive Eingabefeld ·
+in der Tasten-/Buchstabenebene wächst die aktive Zeile.
+
+**Effizienz:** Beim Öffnen der Tastatur wird der vorhandene Feldtext gelesen: Satzanfang und angefangenes Wort
+stimmen auch nach einem Ausflug in den Klick-Modus. In „Nur Tippen“ geht es nach jedem Buchstaben direkt bei den
+Farben weiter.
+
+---
+
+## 6. Gestaltung
+
+- Ruhige, dunkle (oder helle) Flächen, farbiger Akzentstreifen statt Vollfarbe, keine Leuchteffekte.
+- **Markierung:** weiße Fläche, schwarze Schrift, schwarz-weißer Doppelrahmen – auf jeder Zeilenfarbe sichtbar.
+- **Ablaufbalken** am markierten Element zeigt, wann es weiterspringt (Timing-Hilfe).
+- Paletten: *Klassisch* (Grün/Gelb/Rot/Grün) oder *Farbenblind-sicher* (Okabe-Ito: Blaugrün/Gelb/Orange/Blau).
+- Tastenbeschriftung fest in Großbuchstaben; ⇧-Hinweis zeigt, ob groß geschrieben wird.
+- Hilferuf ohne Blinken (Anfallsrisiko), nur ruhiges Pulsieren.
+
+---
+
+## 7. Eingänge & Integration
+
+- **Taster**: jede Taste (USB-Interfaces), Maustaste (nicht links), Gamepad/**Xbox Adaptive Controller** (XInput).
+- **Software-Schalter**: EyeCommander (Blinzeln), Kamera-/Sprachschalter – simulierte Tasten werden akzeptiert.
+- **Lokale Schnittstelle** (Named Pipe `MouseScan.Switch`, nur aktueller Benutzer):
+  `MouseScan.exe --signal tap|down|up|pause|settings|mouse|keyboard|sleep` – für AutoHotkey, Stream Deck, Arduino.
+- Ausgabe über `SendInput` → funktioniert mit jeder Anwendung, auch Grid 3/OptiKey parallel.
+
+---
+
+## 8. Robustheit
+
+- **Taster-Erfassung auf eigenem Thread** mit eigener Nachrichtenschleife: Hängt die Oberfläche, entfernt Windows
+  die Hooks nicht (Hook-Timeout). Watchdog meldet sie alle 30 s neu an.
+- **Admin-Fenster:** Windows lässt Apps ohne Sonderrechte solche Fenster nicht bedienen (UIPI). Mouse Scan erkennt das,
+  warnt in der Leiste und holt nach 10 s das vorherige Fenster zurück – niemand bleibt ausgesperrt.
+  Gamepad-Taster (XInput) funktionieren auch dann.
+- **Betreuungs-Kürzel** nur mit der *linken* Alt-Taste (AltGr+E = „€“ löst nichts aus).
+- **Pause** endet automatisch; offene Einstellungen schließen sich nach 10 min ohne Eingabe.
+- Eingangsfilter wertet gebündelt ankommende Flanken korrekt (kein verlorener Druck, wenn die Oberfläche kurz hängt).
+- Nach Abbruch von Einstellungen/Reaktionstest gilt wieder der gespeicherte Taster; in offenen Dialogen löst der Taster keine Knöpfe aus.
+- Kernlogik automatisch getestet (69 Tests: Navigator, beide Bedienarten, Linien-Scan, Scroll-Modus, Ziel-Magnet,
+  Wortvorhersage, Hilferuf,
+  Einstellungs-Migration). Alte Einstellungsdateien werden übernommen – Taster und Tempo bleiben erhalten.
+- Die oberste Ebene wird bei jedem Öffnen frisch aufgebaut – Anzeige, Ansage und Auswahl der Wortvorschläge
+  stimmen immer überein.
+
+## 9. Installation, Updates, Veröffentlichung
+
+- **Ein Klick:** `MouseScan-win-Setup.exe` (Velopack) installiert ohne Adminrechte nach `%LOCALAPPDATA%\MouseScan`,
+  legt Verknüpfungen an und startet. Eigenständig (.NET ist enthalten).
+- **Ersteinrichtung auf einer Seite:** Taster drücken → „Los geht's“. Stil/Tempo optional, Tempo auch per 30-Sekunden-Reaktionstest. Warnung, wenn eine
+  normale Taste (Leertaste/Enter) als Taster eingelernt wird.
+- **Auto-Update:** Tag `v1.2.3` pushen → GitHub Actions baut, testet, packt (`vpk`) und veröffentlicht ein Release.
+  Installierte Versionen laden Updates im Hintergrund und installieren beim nächsten Neustart – nie mitten in der Bedienung.
+- Einstellungen/Wörter in `%APPDATA%\MouseScan` (überleben Updates und Neuinstallation).
+
+---
+
+## 10. Bekannte Grenzen & Fahrplan
+
+| Thema | Stand | Nächster Schritt |
+|---|---|---|
+| Startmenü, Suche, Admin-Fenster (UAC) liegen über/außerhalb normaler Apps | eigene Programm-/Fensterlisten als Ersatz | signierte Installation nach *Program Files* mit `uiAccess=true` (Code-Signatur nötig) |
+| Sperrbildschirm, Strg+Alt+Entf | für keine App bedienbar | Windows-Anmeldung per Hello/Autologin mit Betreuenden abwägen |
+| Mehrere Monitore | nur Hauptbildschirm | Linien-Scan je Monitor |
+| Dicht gepackte Links (Listen, Menüs) | Ziel-Magnet nimmt das nächstgelegene Ziel im Umkreis von 16 px | optionale Lupe für die zweite Linie |
+| Timing-Einstellung | Presets + **Reaktionstest** (6 Messungen → Takt, Startfeld, Reaktionsausgleich, Wiederholsperre) | Halte-/Loslass-Fähigkeit mitmessen und Bedienart vorschlagen |
+| Wortvorhersage | Präfix-basiert | Folgewort-Vorhersage, Satzbausteine |
+| Sprachausgabe | liest Elemente vor | Takt wartet auf Ende der Ansage |
+| Profile | eine Einstellung | Export/Import, mehrere Profile (z. B. Tagesform) |
+| Code-Signatur | keine (SmartScreen-Warnung) | Azure Trusted Signing in `release.yml` aktivieren |
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,40 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>MouseScan</AssemblyName>
+    <RootNamespace>MouseScan.App</RootNamespace>
+    <StartupObject>MouseScan.App.Program</StartupObject>
+    <!-- WFO0003 betrifft nur reine WinForms-Apps; für WPF ist das DPI-Manifest der richtige Weg. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\assets\mousescan.ico</ApplicationIcon>
+    <!-- Wird in CI auf https://github.com/<owner>/<repo> gesetzt und dient als Standard-Updatequelle. -->
+    <UpdateRepoUrl Condition="'$(UpdateRepoUrl)' == ''"></UpdateRepoUrl>
+  </PropertyGroup>
+
+  <!-- WPF und WinForms gemeinsam: mehrdeutige globale usings entfernen. -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="UpdateRepoUrl" Value="$(UpdateRepoUrl)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MouseScan.Core\MouseScan.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Speech" Version="10.0.0" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+
+</Project>
+

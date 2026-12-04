@@ -1,0 +1,242 @@
+# Häufige Wendungen für die Wortvorhersage: eine pro Zeile, wichtigste zuerst.
+# Daraus entstehen die Vorschläge für das nächste Wort („guten“ → „Morgen“) und für den Satzanfang
+# (das erste Wort jeder Zeile). Kleinschreibung außer bei Hauptwörtern – am Satzanfang wird automatisch groß geschrieben.
+
+# --- Satzanfänge, die oft gebraucht werden
+ich möchte bitte
+ich habe Hunger
+ich habe Durst
+ich habe Schmerzen
+ich bin müde
+ich brauche Hilfe
+ich muss auf die Toilette
+ich will nach Hause
+ich weiß nicht
+ich liebe dich
+ich freue mich
+ich denke an dich
+ich kann nicht
+ich hätte gerne
+ich komme gleich
+ich melde mich
+ich verstehe das nicht
+ich glaube nicht
+ich finde das gut
+ich war heute
+ich gehe jetzt
+ich rufe dich an
+ich vermisse dich
+hallo wie geht es dir
+wie geht es dir
+wie geht es euch
+wie geht es Ihnen
+wie war dein Tag
+wie spät ist es
+wie lange dauert das
+wie viel kostet das
+wie heißt du
+was machst du gerade
+was machst du heute
+was gibt es Neues
+was gibt es zu essen
+was ist los
+was ist das
+was meinst du
+was hast du gesagt
+danke schön
+danke für die Hilfe
+danke für deine Nachricht
+danke dir
+danke sehr
+vielen Dank
+vielen Dank für die Nachricht
+bitte hilf mir
+bitte komm her
+bitte ruf mich an
+bitte nicht
+bitte noch einmal
+bitte schön
+kannst du mir helfen
+kannst du mir bitte
+kannst du bitte kommen
+kannst du das wiederholen
+können Sie mir helfen
+können wir bitte
+kommst du heute
+kommst du morgen
+hast du Zeit
+hast du Lust
+hast du schon
+bist du noch da
+bist du zu Hause
+guten Morgen
+guten Tag
+guten Abend
+guten Appetit
+gute Nacht
+gute Besserung
+gute Reise
+schönen Tag noch
+schönen Abend
+schönes Wochenende
+schöne Grüße
+liebe Grüße
+viele Grüße
+herzlichen Glückwunsch
+herzlichen Glückwunsch zum Geburtstag
+alles Gute
+alles Gute zum Geburtstag
+alles klar
+alles gut
+mir geht es gut
+mir geht es nicht gut
+mir ist kalt
+mir ist warm
+mir ist schlecht
+mir ist langweilig
+mir tut der Kopf weh
+mir tut der Rücken weh
+es tut mir leid
+es geht mir gut
+es ist schön
+es ist zu laut
+es ist zu hell
+es tut weh
+es gibt
+das ist gut
+das ist schön
+das ist nicht richtig
+das ist mir egal
+das war lecker
+das stimmt
+das weiß ich nicht
+das gefällt mir
+das möchte ich nicht
+das macht nichts
+du bist lieb
+du fehlst mir
+du hast recht
+wir sehen uns morgen
+wir sehen uns später
+wir können
+wir müssen
+wann kommst du
+wann kommst du wieder
+wann gehen wir
+wo bist du
+wo ist mein
+wo ist die
+wer kommt heute
+warum nicht
+ja bitte
+ja gerne
+ja genau
+nein danke
+nein das stimmt nicht
+noch einmal bitte
+noch nicht
+nicht so schnell
+nicht so laut
+bis später
+bis morgen
+bis bald
+bis gleich
+bis dann
+tschüss bis bald
+auf Wiedersehen
+frohe Weihnachten
+frohe Ostern
+frohes neues Jahr
+viel Spaß
+viel Glück
+viel Erfolg
+kein Problem
+keine Ahnung
+keine Sorge
+zum Glück
+zum Beispiel
+zu Hause
+nach Hause
+sehr gut
+sehr gerne
+sehr geehrte Damen und Herren
+sehr geehrte Frau
+sehr geehrter Herr
+mit freundlichen Grüßen
+liebe Mama
+lieber Papa
+liebe Oma
+lieber Opa
+hallo zusammen
+entschuldigung das war ein Fehler
+lass uns
+lass mich bitte
+mach bitte das Licht an
+mach bitte das Licht aus
+mach bitte das Fenster auf
+mach bitte das Fenster zu
+mach bitte den Fernseher an
+mach bitte die Musik an
+mach bitte lauter
+mach bitte leiser
+heute Abend
+heute Morgen
+heute Nachmittag
+morgen früh
+gestern Abend
+am Montag
+am Wochenende
+am Abend
+im Moment
+in Ordnung
+in der Nacht
+auf dem Tisch
+auf jeden Fall
+auf keinen Fall
+vor allem
+ein bisschen
+ein wenig
+ein paar
+noch ein bisschen
+gar nicht
+gar nichts
+immer noch
+immer wieder
+schon wieder
+so ein
+habe ich
+habe Hunger
+habe Durst
+möchte gerne
+möchte bitte
+möchte nicht
+möchte etwas trinken
+möchte etwas essen
+möchte schlafen
+möchte fernsehen
+möchte Musik hören
+möchte nach draußen
+möchte ins Bett
+möchte aufstehen
+möchte anders liegen
+möchte allein sein
+brauche eine Pause
+brauche Hilfe
+brauche etwas
+bin müde
+bin traurig
+bin glücklich
+bin fertig
+bin gleich da
+geht es dir gut
+geht es dir besser
+dir auch
+dich auch
+für dich
+für mich
+mit dir
+mit mir
+bei dir
+bei mir
+zu dir
+zu mir

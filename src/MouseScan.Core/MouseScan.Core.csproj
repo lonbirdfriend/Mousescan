@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Plattformunabhängiger Kern: Zustandsautomaten, Timing, Layouts, Wortvorhersage.
+       Keine Windows-Abhängigkeiten, damit die Logik überall testbar ist. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>MouseScan.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\**\*" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

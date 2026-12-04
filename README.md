@@ -1,0 +1,137 @@
+﻿# Mouse Scan
+
+**Den ganzen Windows-PC mit nur einem Taster bedienen.**
+
+Zum Klicken läuft eine Linie über den Bildschirm – drücken hält sie an, eine zweite Linie bestimmt die Höhe, und es
+wird geklickt. Kleine Knöpfe und Links zieht ein **Ziel-Magnet** an, damit man nicht pixelgenau treffen muss. Zum
+Schreiben gibt es die **Wortampel**, eine Ein-Taster-Tastatur nach dem T9-Prinzip mit Ampelfarben und Wortvorhersage.
+
+- 🖱 **Klicken** – Linien-Scan mit Ziel-Magnet, Doppel-/Rechtsklick, Ziehen, Seite zurück
+- ⇕ **Scrollen** – eigener Scroll-Modus: kurz tippen blättert weiter, die Scroll-Stelle ist markiert
+- ✍ **Schreiben** – Wortampel mit Wortvorschlägen (ergänzt Wörter und schlägt das nächste Wort vor, lernt mit);
+  öffnet sich von selbst, wenn in ein Eingabefeld geklickt wurde,
+  und geht nach Enter (z. B. einer Suche) von selbst zurück zum Klicken
+- 🎛 **Eine Regel** – jede Bewegung des Tasters nimmt, was gerade leuchtet. Zwei Bedienarten: *Halten & Loslassen*
+  (Standard) und *Nur Tippen*
+- 🪟 **Nichts wird verdeckt** – die Leiste reserviert ihren Platz wie die Taskleiste, Mitschreibzeile fürs Eingabefeld
+- 🔌 **Jeder Taster** – USB-Interface, Maustaste, Gamepad/Xbox Adaptive Controller, Software-Schalter (EyeCommander)
+- 🔔 **Ruhemodus & Hilferuf**, Pause für Betreuende, die von selbst endet
+- ⬆ **Ein-Klick-Installation** ohne Adminrechte, automatische Updates
+
+> Konzept, Recherche und Designentscheidungen: [docs/KONZEPT.md](docs/KONZEPT.md)
+
+![Klicken – Ruhezustand](docs/img/klicken-ruhe.png)
+![Klicken – die Linie läuft](docs/img/klicken-linie.png)
+![Scroll-Modus](docs/img/scrollen.png)
+![Wortampel – Farbzeilen laufen](docs/img/wortampel-zeilen.png)
+![Wortampel – Wortvorschläge](docs/img/wortampel-woerter.png)
+![Wortampel – Buchstabenebene (helles Design)](docs/img/wortampel-buchstaben-hell.png)
+![Befehle („Feld 0“)](docs/img/wortampel-befehle.png)
+
+<img src="docs/img/ersteinrichtung.png" width="520" alt="Ersteinrichtung auf einer Seite">
+
+Die Bilder erzeugt die App selbst mit Beispieldaten: `MouseScan.exe --screenshots <Ordner>`.
+
+## Installation
+
+1. Unter **Releases** `MouseScan-win-Setup.exe` herunterladen und doppelklicken – fertig.
+   (Keine Adminrechte, .NET muss nicht installiert sein.)
+2. Beim ersten Start: Taster einmal drücken → **„Los geht's“**.
+
+Updates kommen automatisch und werden beim nächsten Neustart von Mouse Scan installiert.
+Deinstallieren: Windows-Einstellungen → Apps → Mouse Scan.
+
+## Bedienung in Kürze (Bedienart „Halten & Loslassen“)
+
+**Klicken**
+
+1. Taster **kurz tippen** – eine senkrechte Linie läuft nach rechts.
+2. **Drücken**, wenn sie über dem Ziel ist – eine waagerechte Linie läuft nach unten.
+3. **Drücken**, wenn sie über dem Ziel ist – es wird geklickt. Liegt ein Knopf oder Link knapp daneben, wird er grün
+   eingerahmt und getroffen (Ziel-Magnet).
+
+Die Linie bleibt genau dort stehen, wo sie beim Drücken ist. War sie schon zu weit: Taster **gedrückt halten** –
+sie läuft langsam zurück, Loslassen übernimmt. Sehr langes Halten bricht ab.
+
+**Alles andere:** Taster **halten** – in der Leiste laufen *Klicken · Scrollen · Schreiben · Seite zurück ·
+Doppelklick · Rechtsklick · Mehr …* – **loslassen** nimmt, was leuchtet. Wer bis zum Ende hält, landet auf
+„✕ schließen“ – loslassen, und nichts passiert.
+
+**Scrollen**
+
+„Scrollen“ öffnet den Scroll-Modus; das Zeichen ⇕ zeigt, wo gescrollt wird (Mitte des aktiven Fensters).
+
+1. **Kurz tippen** – die Seite gleitet ein Stück nach unten. Zum Lesen einfach weitertippen.
+2. **Halten** – es laufen *Runter · Hoch · Klicken · Andere Stelle*; **loslassen** nimmt, was leuchtet.
+   „Klicken“ führt zurück zum Klick-Modus, „Andere Stelle“ wählt mit den Linien, wo gescrollt wird.
+
+**Schreiben (Wortampel)**
+
+1. **Halten** – erst die Wortvorschläge, dann die Farbzeilen laufen. **Loslassen** nimmt die Zeile.
+2. Die Tasten der Zeile laufen von selbst. **Drücken** nimmt die Taste – kurz getippt schreibt sie den ersten Buchstaben.
+3. Bleibt der Taster gedrückt, laufen die Buchstaben der Taste. **Loslassen** schreibt.
+
+**Kurz tippen** öffnet die Befehle (Feld 0): Leerzeichen · Löschen · Enter · Groß · Zahlen · Zeichen · Klicken · Mehr …
+
+**Wortvorschläge** stehen in der blauen Zeile direkt über den Farben: Sie ergänzen das angefangene Wort oder schlagen
+das nächste vor („guten“ → „Morgen“). Ein Vorschlag schreibt das ganze Wort samt Leerzeichen; die Vorschläge lernen
+mit, was oft geschrieben wird.
+
+In der Bedienart **„Nur Tippen“** läuft alles von selbst, und jedes Drücken nimmt, was gerade leuchtet – für alle,
+denen Halten schwerfällt. **Hilferuf:** Taster sehr lange halten (Standard 8 s; läuft gerade ein Menü, zählt die Zeit
+erst ab dessen Ende). Die komplette Anleitung steht in der App unter *Einstellungen → Hilfe*.
+
+**Für Betreuungspersonen:** `Strg + linke Alt + P` Pause · `Strg + linke Alt + E` Einstellungen · Symbol im Infobereich.
+Unter *Einstellungen → Bedienung & Tempo* misst ein 30-Sekunden-Reaktionstest passende Zeiten.
+Tipp: Das Taster-Interface auf **F13–F24** stellen, dann bleibt die normale Tastatur frei.
+
+## Andere Programme anbinden
+
+```powershell
+MouseScan.exe --signal tap      # oder: down | up | pause | settings | mouse | keyboard | sleep
+```
+
+Die Befehle gehen über die lokale Named Pipe `MouseScan.Switch` (nur für den angemeldeten Benutzer) –
+geeignet für AutoHotkey, Stream Deck, Arduino-Taster oder Kamera-Schalter.
+
+## Entwickeln
+
+Voraussetzung: .NET 10 SDK, Windows.
+
+```powershell
+dotnet build MouseScan.slnx
+dotnet test MouseScan.slnx
+dotnet run --project src/MouseScan.App
+./build/pack.ps1 -Version 0.2.0        # lokaler Installer nach artifacts/releases
+```
+
+| Ordner | Inhalt |
+|---|---|
+| `src/MouseScan.Core` | plattformunabhängige Logik: Scan-Navigator, Bedienarten, Wortampel, Linien-Scan, Ziel-Magnet, Filter, Wortvorhersage (automatisch getestet) |
+| `src/MouseScan.App` | Windows-Teil: globale Taster-Erfassung, SendInput, UI Automation, AppBar, Oberfläche, Updates |
+| `tests/` | xUnit-Tests des Kerns |
+| `build/` | Paketierung (`pack.ps1`), Icon-Erzeugung |
+| `.github/workflows` | CI (Build + Test) und Release (Installer + Update-Feed) |
+
+### Release veröffentlichen
+
+```powershell
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+GitHub Actions baut, testet, erzeugt mit [Velopack](https://velopack.io) den Installer und legt ein Release an.
+Die Update-Quelle wird dabei automatisch auf dieses Repository gesetzt.
+Optional: Code-Signatur (z. B. Azure Trusted Signing) in `release.yml` aktivieren, um SmartScreen-Warnungen zu vermeiden.
+
+## Datenschutz
+
+Alles bleibt lokal. Gelernte Wörter liegen in `%APPDATA%\MouseScan\woerter.json`; in Passwortfeldern wird nichts
+gelernt oder angezeigt. Netzwerkzugriff nur für die Update-Prüfung (abschaltbar).
+
+## Lizenz
+
+Noch festzulegen.
+
+
+

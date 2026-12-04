@@ -1,0 +1,41 @@
+{
+  "id": "wortampel-haeufigkeit",
+  "name": "Wortampel (nach Häufigkeit)",
+  "description": "Gleiche Ampelfarben, aber die häufigsten deutschen Buchstaben stehen vorne. Schneller, braucht etwas Eingewöhnung.",
+  "rows": [
+    {
+      "name": "Grün",
+      "color": "#2E9E44",
+      "keys": [
+        { "number": "1", "chars": [ "e", "n", "i" ] },
+        { "number": "2", "chars": [ "s", "r", "a" ] }
+      ]
+    },
+    {
+      "name": "Gelb",
+      "color": "#F2C200",
+      "keys": [
+        { "number": "3", "chars": [ "t", "d", "h" ] },
+        { "number": "4", "chars": [ "u", "l", "c" ] },
+        { "number": "5", "chars": [ "g", "m", "o" ] }
+      ]
+    },
+    {
+      "name": "Rot",
+      "color": "#D63A2F",
+      "keys": [
+        { "number": "6", "chars": [ "b", "w", "f", "k" ] },
+        { "number": "7", "chars": [ "z", "p", "v", "ü" ] },
+        { "number": "8", "chars": [ "ä", "ö", "ß", "j" ] }
+      ]
+    },
+    {
+      "name": "Grün unten",
+      "color": "#2E9E44",
+      "keys": [
+        { "number": "9", "chars": [ "y", "x", "q" ] },
+        { "number": "", "label": ". , ? !", "speak": "Satzzeichen", "chars": [ ".", ",", "?", "!", "-" ] }
+      ]
+    }
+  ]
+}

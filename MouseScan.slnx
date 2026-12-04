@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MouseScan.App/MouseScan.App.csproj" />
+    <Project Path="src/MouseScan.Core/MouseScan.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MouseScan.Core.Tests/MouseScan.Core.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,448 @@
+﻿using MouseScan.Core.Elements;
+using MouseScan.Core.Scanning;
+using MouseScan.Core.Settings;
+
+namespace MouseScan.Core.Mouse;
+
+public enum DesktopPhase
+{
+    Idle,
+    /// <summary>Das Menü läuft.</summary>
+    Menu,
+    /// <summary>Linien-Scan: senkrechte Linie läuft, steht (Halten = zurück), waagerechte Linie läuft, steht.</summary>
+    SweepX, FineX, SweepY, FineY,
+    /// <summary>Wartet aufs Loslassen, danach startet die vorgemerkte Folgeaktion.</summary>
+    WaitRelease,
+}
+
+/// <summary><see cref="Point"/>: nur eine Stelle wählen (wo gescrollt wird) – es wird nicht geklickt.</summary>
+public enum ClickKind { Left, Double, Right, Drag, Point }
+public enum ScrollDir { Down, Up }
+public enum SystemAction { Back, Escape, CloseWindow }
+
+public sealed class DesktopRootTag { public static readonly DesktopRootTag I = new(); }
+public sealed record DesktopItemTag(string Id);
+
+/// <summary>
+/// Klick-Modus und Scroll-Modus. In beiden gilt dasselbe: kurz tippen macht das Wichtigste, Halten lässt die
+/// übrige Auswahl laufen – Loslassen nimmt, was leuchtet.
+///
+/// Klick-Modus:  kurz tippen = klicken (Linien-Scan) · Halten: Scrollen · Schreiben · Seite zurück · Doppelklick · Rechtsklick · Mehr
+/// Scroll-Modus: kurz tippen = ein Stück runter · Halten: Hoch · Klicken (zurück zum Klick-Modus) · Andere Stelle
+///
+/// Nur diese oberste Auswahl läuft beim Halten. Alles darunter (Mehr, Fenster, Programme) läuft von selbst –
+/// Drücken nimmt, was leuchtet. So bleibt bei Listen Zeit zum Lesen, ohne dass der Taster gehalten werden muss.
+///
+/// Linien-Scan: Eine senkrechte Linie läuft von links nach rechts – Drücken hält sie genau dort an, wo sie steht.
+/// Wer gedrückt hält, lässt sie langsam zurücklaufen (falls sie schon zu weit war); Loslassen übernimmt.
+/// Dann läuft eine waagerechte Linie von oben nach unten – Drücken (und Loslassen) klickt.
+/// </summary>
+public sealed class DesktopController
+{
+    private bool _down;
+    private TimeSpan _now;
+    private TimeSpan _phaseStart;
+    private TimeSpan _fineStart;
+    private double _coarse;
+    private int _fineDir = -1;
+    private Action<TimeSpan>? _afterRelease;
+    private bool _quiet;
+    private IReadOnlyList<ScreenElement>? _targets;
+    private AppSettings _settings = null!;
+
+    public DesktopController(AppSettings settings)
+    {
+        Nav = new ScanNavigator(settings);
+        Settings = settings;
+        Nav.Changed += () => Changed?.Invoke();
+        // Schließt das Menü von sich aus (durchgelaufen, ✕) → Ruhezustand.
+        Nav.Closed += _ =>
+        {
+            if (!_quiet && Phase == DesktopPhase.Menu) ToIdle();
+        };
+    }
+
+    public AppSettings Settings
+    {
+        get => _settings;
+        set { _settings = value; Nav.Settings = value; }
+    }
+
+    public ScanNavigator Nav { get; }
+    public DesktopPhase Phase { get; private set; } = DesktopPhase.Idle;
+    public ClickKind PendingClick { get; private set; } = ClickKind.Left;
+    public (int X, int Y)? DragFrom { get; private set; }
+    public TimeSpan PressStartedAt { get; private set; }
+    public int Width { get; private set; } = 1920;
+    public int Height { get; private set; } = 1080;
+    public double LineX { get; private set; }
+    public double LineY { get; private set; }
+    public double? FixedX { get; private set; }
+
+    /// <summary>Scroll-Modus: kurz tippen scrollt runter, bis „Klicken“ gewählt wird.</summary>
+    public bool ScrollMode { get; private set; }
+    /// <summary>Die Stelle, an der gescrollt wird (wird auf dem Bildschirm markiert).</summary>
+    public (int X, int Y) ScrollPoint { get; private set; }
+
+    /// <summary>Die Bedienfläche, die gerade getroffen würde (Ziel-Magnet) – wird auf dem Bildschirm umrahmt.</summary>
+    public ScreenElement? HoverTarget { get; private set; }
+
+    /// <summary>Die gehaltene oberste Auswahl ist durchgelaufen: Die Markierung steht auf ✕ (weiter halten blendet aus).</summary>
+    public bool RootRunEnded => Phase == DesktopPhase.Menu && Nav.Levels.Count == 1 && Nav.Current?.Parked == true;
+
+    private bool HoldStyle => Settings.Timing.Style == InteractionStyle.Wortampel;
+
+    /// <summary>Liefert die Programme als Scan-Felder – von der App gesetzt.</summary>
+    public Func<IReadOnlyList<ScanItem>>? ProgramsProvider { get; set; }
+    /// <summary>Liefert die offenen Fenster als Scan-Felder – von der App gesetzt.</summary>
+    public Func<IReadOnlyList<ScanItem>>? WindowsProvider { get; set; }
+    /// <summary>Sinnvolle Scroll-Stelle beim Start des Scroll-Modus (Mitte des aktiven Fensters) – von der App gesetzt.</summary>
+    public Func<(int X, int Y)?>? ScrollPointProvider { get; set; }
+
+    /// <summary>Der Linien-Scan beginnt: Die App sammelt im Hintergrund die Bedienflächen für den Ziel-Magneten.</summary>
+    public event Action? TargetsRequested;
+    public event Action<ClickKind, int, int, ScreenElement?>? Click;
+    public event Action<int, int, int, int>? Drag;
+    /// <summary>Ein Scroll-Schritt an der Stelle (x, y).</summary>
+    public event Action<ScrollDir, int, int>? Scroll;
+    public event Action<SystemAction>? System;
+    public event Action? SwitchToKeyboardRequested;
+    /// <summary>Mouse Scan ausblenden.</summary>
+    public event Action? SleepRequested;
+    /// <summary>Die Einrichtung öffnen (läuft komplett über den Taster).</summary>
+    public event Action? SetupRequested;
+    public event Action<FeedbackKind>? Feedback;
+    public event Action? Changed;
+
+    public void SetBounds(int width, int height)
+    {
+        Width = Math.Max(1, width);
+        Height = Math.Max(1, height);
+    }
+
+    /// <summary>Erkannte Bedienflächen für den Ziel-Magneten (null/leer = keiner).</summary>
+    public void SetTargets(IReadOnlyList<ScreenElement>? targets)
+    {
+        _targets = targets;
+        UpdateHover();
+    }
+
+    /// <summary>Zurück in den Klick-Modus, nichts läuft (Moduswechsel, Pause, neue Einstellungen).</summary>
+    public void Reset()
+    {
+        ScrollMode = false;
+        ToIdle();
+    }
+
+    // ------------------------------------------------------------------ Taster
+
+    public void OnDown(TimeSpan now)
+    {
+        _now = now;
+        _down = true;
+        switch (Phase)
+        {
+            case DesktopPhase.Idle:
+                Phase = DesktopPhase.Menu;
+                PressStartedAt = now;
+                // Halten & Loslassen: Das erste Feld bleibt nur kurz – wer kurz tippt, klickt (bzw. scrollt runter).
+                Nav.Open(RootItems(), now, held: true, DesktopRootTag.I,
+                    firstStepMs: HoldStyle ? Settings.Timing.TapMaxMs : null, holdRootOnly: true);
+                break;
+            case DesktopPhase.Menu:
+                Nav.OnDown(now);
+                break;
+            case DesktopPhase.SweepX:
+            {
+                // Die Linie bleibt genau dort stehen, wo sie beim Drücken zu sehen ist – kein Zurückrechnen.
+                PressStartedAt = now;
+                var (pos, dir) = SweepAt(now, Width) ?? (LineX, 1);
+                _coarse = LineX = pos;
+                _fineDir = -dir;
+                Phase = DesktopPhase.FineX;
+                _fineStart = now + TimeSpan.FromMilliseconds(Settings.Timing.TapMaxMs);
+                Feedback?.Invoke(FeedbackKind.Select);
+                Changed?.Invoke();
+                break;
+            }
+            case DesktopPhase.SweepY:
+            {
+                PressStartedAt = now;
+                var (pos, dir) = SweepAt(now, Height) ?? (LineY, 1);
+                _coarse = LineY = pos;
+                _fineDir = -dir;
+                Phase = DesktopPhase.FineY;
+                _fineStart = now + TimeSpan.FromMilliseconds(Settings.Timing.TapMaxMs);
+                UpdateHover();
+                Feedback?.Invoke(FeedbackKind.Select);
+                Changed?.Invoke();
+                break;
+            }
+        }
+    }
+
+    public void OnUp(TimeSpan now)
+    {
+        _now = now;
+        _down = false;
+        switch (Phase)
+        {
+            case DesktopPhase.Menu:
+                Nav.OnUp(now);
+                break;
+            case DesktopPhase.FineX:
+                if (LongHold(now)) { Cancel(); break; }
+                FixedX = LineX;
+                Phase = DesktopPhase.SweepY;
+                _phaseStart = now;
+                LineY = 0;
+                UpdateHover();
+                Changed?.Invoke();
+                break;
+            case DesktopPhase.FineY:
+                if (LongHold(now)) { Cancel(); break; }
+                ExecuteAt(FixedX ?? 0, LineY);
+                break;
+            case DesktopPhase.WaitRelease:
+                var next = _afterRelease;
+                _afterRelease = null;
+                if (next != null) next(now); else ToIdle();
+                break;
+        }
+    }
+
+    public void Tick(TimeSpan now)
+    {
+        _now = now;
+        switch (Phase)
+        {
+            case DesktopPhase.Menu:
+                Nav.Tick(now);
+                break;
+            case DesktopPhase.SweepX:
+            {
+                var x = SweepAt(now, Width);
+                if (x == null) { Cancel(); return; }
+                LineX = x.Value.Pos;
+                break;
+            }
+            case DesktopPhase.SweepY:
+            {
+                var y = SweepAt(now, Height);
+                if (y == null) { Cancel(); return; }
+                LineY = y.Value.Pos;
+                UpdateHover();
+                break;
+            }
+            case DesktopPhase.FineX:
+                LineX = FinePos(now, Width);
+                break;
+            case DesktopPhase.FineY:
+                LineY = FinePos(now, Height);
+                UpdateHover();
+                break;
+        }
+    }
+
+    // ------------------------------------------------------------------ Menüs
+
+    /// <summary>Oberste Ebene des aktuellen Modus. Das erste Feld ist „Feld 0“ (= kurz tippen).</summary>
+    public IReadOnlyList<ScanItem> RootItems() => ScrollMode ? ScrollItems() : ClickItems();
+
+    /// <summary>Klick-Modus, nach Häufigkeit beim Surfen geordnet.</summary>
+    private IReadOnlyList<ScanItem> ClickItems() => new List<ScanItem>
+    {
+        ClickType(ClickKind.Left, "Klicken", "klick"),
+        new() { Label = "⇕ Scrollen", Speak = "scrollen", Tag = new DesktopItemTag("scroll"), Execute = () => Then(_ => EnterScrollMode()) },
+        new() { Label = "Schreiben", Speak = "schreiben", Tag = new DesktopItemTag("keyboard"), Execute = () => Then(_ => { ToIdle(); SwitchToKeyboardRequested?.Invoke(); }) },
+        Sys(SystemAction.Back, "← Seite zurück", "eine Seite zurück", "back"),
+        ClickType(ClickKind.Double, "Doppelklick", "double"),
+        ClickType(ClickKind.Right, "Rechtsklick", "right"),
+        new() { Label = "Mehr …", Speak = "mehr", Tag = new DesktopItemTag("more"), Children = MoreItems },
+    };
+
+    /// <summary>
+    /// Scroll-Modus: Runter ist Feld 0 (kurz tippen), damit sich beim Lesen einfach weitertippen lässt.
+    /// „Nur Tippen“: Die Markierung bleibt nach einem Schritt auf Runter/Hoch stehen – erneutes Drücken wiederholt.
+    /// </summary>
+    private IReadOnlyList<ScanItem> ScrollItems() => new List<ScanItem>
+    {
+        new() { Label = "▼ Runter", Speak = "runter", Tag = new DesktopItemTag("down"), Repeat = !HoldStyle, Execute = () => DoScroll(ScrollDir.Down) },
+        new() { Label = "▲ Hoch", Speak = "hoch", Tag = new DesktopItemTag("up"), Repeat = !HoldStyle, Execute = () => DoScroll(ScrollDir.Up) },
+        new() { Label = "🖱 Klicken", Speak = "zurück zum Klicken", Tag = new DesktopItemTag("click"), Execute = () => Then(_ => Reset()) },
+        ClickType(ClickKind.Point, "✥ Andere Stelle", "point", "andere Stelle wählen"),
+    };
+
+    private IReadOnlyList<ScanItem> MoreItems() => new List<ScanItem>
+    {
+        ClickType(ClickKind.Drag, "Ziehen", "drag"),
+        new() { Label = "Fenster wechseln", Speak = "Fenster wechseln", Tag = new DesktopItemTag("windows"), Children = () => WindowsProvider?.Invoke() ?? Array.Empty<ScanItem>() },
+        new() { Label = "Programme", Speak = "Programm starten", Tag = new DesktopItemTag("programs"), Children = () => ProgramsProvider?.Invoke() ?? Array.Empty<ScanItem>() },
+        Sys(SystemAction.Escape, "Esc", "Escape", "esc"),
+        Sys(SystemAction.CloseWindow, "Fenster schließen", "Fenster schließen", "close"),
+        new() { Label = "Ausblenden", Speak = "ausblenden", Tag = new DesktopItemTag("sleep"), Execute = () => Then(_ => { ToIdle(); SleepRequested?.Invoke(); }) },
+        new() { Label = "⚙ Einrichten", Speak = "einrichten", Tag = new DesktopItemTag("setup"), Execute = () => Then(_ => { ToIdle(); SetupRequested?.Invoke(); }) },
+    };
+
+    private ScanItem ClickType(ClickKind k, string label, string id, string? speak = null) => new()
+    {
+        Label = label, Speak = speak ?? label, Tag = new DesktopItemTag(id),
+        Execute = () => { PendingClick = k; DragFrom = null; Then(StartLineScan); },
+    };
+
+    private ScanItem Sys(SystemAction a, string label, string speak, string id) => new()
+    {
+        Label = label, Speak = speak, Tag = new DesktopItemTag(id),
+        Execute = () => Then(_ => { ToIdle(); System?.Invoke(a); }),
+    };
+
+    /// <summary>Folgeaktion – bei gedrücktem Taster erst nach dem Loslassen.</summary>
+    private void Then(Action<TimeSpan> next)
+    {
+        CloseNavQuietly();
+        if (_down)
+        {
+            _afterRelease = next;
+            Phase = DesktopPhase.WaitRelease;
+            Changed?.Invoke();
+        }
+        else next(_now);
+    }
+
+    // ------------------------------------------------------------------ Scrollen
+
+    private void EnterScrollMode()
+    {
+        ToIdle();
+        ScrollMode = true;
+        ScrollPoint = ClampPoint(ScrollPointProvider?.Invoke() ?? (Width / 2, Height / 2));
+        Changed?.Invoke();
+    }
+
+    private void DoScroll(ScrollDir dir) => Scroll?.Invoke(dir, ScrollPoint.X, ScrollPoint.Y);
+
+    private (int X, int Y) ClampPoint((int X, int Y) p) =>
+        (Math.Clamp(p.X, 0, Width - 1), Math.Clamp(p.Y, 0, Height - 1));
+
+    // ------------------------------------------------------------------ Linien-Scan
+
+    private void StartLineScan(TimeSpan now)
+    {
+        CloseNavQuietly();
+        Phase = DesktopPhase.SweepX;
+        _phaseStart = now;
+        FixedX = null;
+        LineX = LineY = 0;
+        HoverTarget = null;
+        _targets = null;
+        if (UseMagnet) TargetsRequested?.Invoke();
+        Changed?.Invoke();
+    }
+
+    /// <summary>Beim Wählen der Scroll-Stelle zieht nichts an – dort zählt der Punkt selbst.</summary>
+    private bool UseMagnet => Settings.Mouse.TargetMagnet && PendingClick != ClickKind.Point;
+
+    private void ExecuteAt(double px, double py)
+    {
+        var target = UseMagnet ? TargetSnap.Find(_targets, px, py, Settings.Mouse.MagnetRadiusPx) : null;
+        var (x, y) = TargetSnap.ClickPoint(target, px, py);
+
+        if (PendingClick == ClickKind.Point)
+        {
+            ToIdle();
+            ScrollPoint = ClampPoint((x, y));
+            Feedback?.Invoke(FeedbackKind.Select);
+            Changed?.Invoke();
+            return;
+        }
+        if (PendingClick == ClickKind.Drag && DragFrom == null)
+        {
+            // Ziehen: erster Punkt = Start, dann läuft die Linie noch einmal für das Ziel.
+            DragFrom = (x, y);
+            Feedback?.Invoke(FeedbackKind.Select);
+            StartLineScan(_now);
+            return;
+        }
+        var kind = PendingClick;
+        var from = DragFrom;
+        ToIdle();
+        Feedback?.Invoke(FeedbackKind.Select);
+        if (kind == ClickKind.Drag && from is { } f) Drag?.Invoke(f.X, f.Y, x, y);
+        else Click?.Invoke(kind, x, y, target);
+    }
+
+    private void UpdateHover()
+    {
+        ScreenElement? t = null;
+        if (UseMagnet && FixedX is { } fx && Phase is DesktopPhase.SweepY or DesktopPhase.FineY)
+            t = TargetSnap.Find(_targets, fx, LineY, Settings.Mouse.MagnetRadiusPx);
+        if (ReferenceEquals(t, HoverTarget)) return;
+        HoverTarget = t;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Sehr langes Halten bei stehender Linie = abbrechen (statt zwangsläufig zu klicken).</summary>
+    private bool LongHold(TimeSpan now) => (now - PressStartedAt).TotalMilliseconds >= Settings.Timing.CancelHoldMs;
+
+    /// <summary>Für die Anzeige: Loslassen würde jetzt abbrechen.</summary>
+    public bool FineCancels(TimeSpan now) => Phase is DesktopPhase.FineX or DesktopPhase.FineY && LongHold(now);
+
+    /// <summary>Linienposition und Laufrichtung (+1 vorwärts, −1 rückwärts): hin und zurück (kein Sprung an den
+    /// Anfang – man sieht die Linie kommen), null nach den Durchläufen.</summary>
+    private (double Pos, int Dir)? SweepAt(TimeSpan t, double length)
+    {
+        double e = Math.Max(0, (t - _phaseStart).TotalMilliseconds - Settings.Timing.FirstItemExtraMs);
+        double d = e * length / (Settings.Mouse.SweepSeconds * 1000.0);
+        int loops = Math.Clamp(Settings.Timing.Loops, 1, 2);     // ein „Durchlauf“ = hin und zurück
+        if (d >= 2 * length * loops) return null;
+        double u = d % (2 * length);
+        return u <= length ? (Math.Min(length - 1, u), 1) : (Math.Min(length - 1, 2 * length - u), -1);
+    }
+
+    /// <summary>
+    /// Stehende Linie: Ein kurzer Druck lässt sie, wo sie ist. Wer länger hält, lässt sie langsam dorthin
+    /// zurücklaufen, wo sie herkam – so lässt sich ein zu spätes Drücken ausgleichen.
+    /// </summary>
+    private double FinePos(TimeSpan now, double length)
+    {
+        double e = (now - _fineStart).TotalMilliseconds;
+        if (e <= 0) return _coarse;
+        double speed = length / (Settings.Mouse.SweepSeconds * 1000.0) * Settings.Mouse.FineSpeedFactor;
+        return Math.Clamp(_coarse + _fineDir * e * speed, 0, length - 1);
+    }
+
+    private void Cancel()
+    {
+        Feedback?.Invoke(FeedbackKind.Cancel);
+        if (_down)
+        {
+            CloseNavQuietly();
+            _afterRelease = null;
+            HoverTarget = null;
+            FixedX = null;
+            Phase = DesktopPhase.WaitRelease;
+            Changed?.Invoke();
+        }
+        else ToIdle();
+    }
+
+    private void CloseNavQuietly()
+    {
+        _quiet = true;
+        try { Nav.Close(); }
+        finally { _quiet = false; }
+    }
+
+    /// <summary>Nichts läuft mehr; der Modus (Klicken/Scrollen) bleibt.</summary>
+    private void ToIdle()
+    {
+        CloseNavQuietly();
+        Phase = DesktopPhase.Idle;
+        FixedX = null;
+        HoverTarget = null;
+        PendingClick = ClickKind.Left;
+        DragFrom = null;
+        _afterRelease = null;
+        Changed?.Invoke();
+    }
+}

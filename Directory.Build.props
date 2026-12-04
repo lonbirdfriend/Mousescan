@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <!-- Zentrale Versionsnummer. In CI wird sie per -p:Version=<tag> überschrieben. -->
+    <Version>0.1.0</Version>
+    <Product>Mouse Scan</Product>
+    <Authors>Mouse Scan Contributors</Authors>
+    <Description>Den ganzen PC mit nur einem Taster bedienen.</Description>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

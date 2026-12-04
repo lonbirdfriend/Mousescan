@@ -1,0 +1,63 @@
+# Veröffentlicht eine neue Version: Tag „v1.2.3“ pushen (oder manuell starten).
+# Ergebnis: GitHub Release mit MouseScan-win-Setup.exe (Ein-Klick-Installer), portabler ZIP
+# und dem Update-Feed. Installierte Versionen finden das Update automatisch.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version, z. B. 0.2.0'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Version bestimmen
+        shell: pwsh
+        run: |
+          $v = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.version }}" } else { "${{ github.ref_name }}".TrimStart('v') }
+          "VERSION=$v" >> $env:GITHUB_ENV
+
+      - name: Testen
+        run: dotnet test tests/MouseScan.Core.Tests -c Release
+
+      - name: Werkzeuge (vpk) wiederherstellen
+        run: dotnet tool restore
+
+      - name: Veröffentlichen (eigenständig, ohne .NET-Installation beim Nutzer)
+        run: >
+          dotnet publish src/MouseScan.App -c Release -r win-x64 --self-contained -o publish
+          -p:Version=${{ env.VERSION }} -p:UpdateRepoUrl=${{ env.REPO_URL }}
+
+      - name: Vorige Version laden (für kleine Delta-Updates)
+        continue-on-error: true
+        run: dotnet vpk download github --repoUrl ${{ env.REPO_URL }} --token ${{ secrets.GITHUB_TOKEN }}
+
+      # Optional: Code-Signatur gegen SmartScreen-Warnungen, z. B. Azure Trusted Signing:
+      #   --azureTrustedSignFile metadata.json   (Secrets für Azure im Repo hinterlegen)
+      - name: Installer packen
+        run: >
+          dotnet vpk pack --packId MouseScan --packVersion ${{ env.VERSION }} --packDir publish
+          --mainExe MouseScan.exe --packTitle "Mouse Scan" --packAuthors "Mouse Scan Contributors"
+          --icon assets/mousescan.ico
+
+      - name: GitHub Release erstellen
+        run: >
+          dotnet vpk upload github --repoUrl ${{ env.REPO_URL }} --publish
+          --releaseName "Mouse Scan ${{ env.VERSION }}" --tag v${{ env.VERSION }}
+          --token ${{ secrets.GITHUB_TOKEN }}

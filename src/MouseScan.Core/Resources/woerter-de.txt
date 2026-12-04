@@ -1,0 +1,212 @@
+# Grundwortschatz für die Wortvorhersage, grob nach Häufigkeit sortiert (häufigste zuerst).
+# Mehrere Wörter pro Zeile sind erlaubt. Zeilen mit # werden ignoriert. Gelernte Wörter des Nutzers kommen dazu.
+# Eigene Liste für Mouse Scan (Alltagssprache, Schwerpunkt Verständigung) – frei erweiterbar.
+
+# --- die häufigsten Wörter
+ich und die der das nicht ist du es ja zu ein in sie wir mit was den für auf er dass so eine wie mir hier
+mich aber auch an haben noch habe hat dich nein nur von dir bin dann wenn sich ihr sind da mal schon kann
+bitte danke gut jetzt mein war doch einen als um bei oder aus nach sehr man will uns alles mehr kein dem
+ihn sein immer im bist wird des vor heute ihnen wieder wo nichts etwas warum also zum einem weil über
+euch diese meine wer gehen los machen wollen keine einer muss tun viel bis kannst nie werden ganz denn
+ob wirklich hast können ihm zur einfach geht weiß wissen machst mach komm kommen gibt mal okay hallo
+vielleicht dieser sagen dein müssen dort unter am wäre hatte waren würde heißt leben durch zeit gesagt
+schön zwei zurück wollte gerade sehen sicher damit weg deine klar morgen leid lass soll mann willst
+frau tag ihre macht wurde gar gern gerne ohne dieses sagte jemand ab genau besser kommt später eines
+meinen alle habt beim seine vom viele vielen selbst andere anderen wohl ins dabei nun oh mag möchte
+möchtest möchten könnte könntest könnten sollte solltest sollten müsste hätte hätten wären würden würdest
+darf darfst dürfen brauche brauchst braucht brauchen sagt sag sagst sehe siehst sieht gesehen gehe gehst
+gegangen komme kommst gekommen mache gemacht gebe gibst geben gegeben nehme nimmst nimmt nehmen genommen
+weißt wusste gewusst denke denkst denkt denken gedacht glaube glaubst glaubt glauben finde findest findet
+finden gefunden bleibe bleibst bleibt bleiben geblieben stehe stehst steht stehen liege liegst liegt
+liegen sitze sitzt sitzen höre hörst hört hören gehört lese liest lesen gelesen schreibe schreibst
+schreibt schreiben geschrieben spreche sprichst spricht sprechen gesprochen rede redest redet reden
+frage fragst fragt fragen gefragt antworte antwortest antwortet antworten helfe hilfst hilft helfen
+geholfen warte wartest wartet warten gewartet esse isst essen gegessen trinke trinkst trinkt trinken
+getrunken schlafe schläfst schläft schlafen geschlafen fahre fährst fährt fahren gefahren laufe läufst
+läuft laufen gelaufen rufe rufst ruft rufen gerufen bringe bringst bringt bringen gebracht hole holst
+holt holen geholt kaufe kaufst kauft kaufen gekauft zeige zeigst zeigt zeigen gezeigt suche suchst sucht
+suchen gesucht öffne öffnest öffnet öffnen geöffnet schließe schließt schließen geschlossen spiele
+spielst spielt spielen gespielt arbeite arbeitest arbeitet arbeiten gearbeitet lerne lernst lernt lernen
+gelernt verstehe verstehst versteht verstehen verstanden kenne kennst kennt kennen gekannt liebe liebst
+liebt lieben geliebt fühle fühlst fühlt fühlen gefühlt hoffe hoffst hofft hoffen freue freust freut
+freuen gefreut lache lachst lacht lachen gelacht weine weinst weint weinen treffe triffst trifft treffen
+getroffen besuche besuchst besucht besuchen schaue schaust schaut schauen geschaut gucke guckst guckt
+gucken geguckt versuche versuchst versucht versuchen erzähle erzählst erzählt erzählen meine meinst
+meint meinen gemeint passt passen passiert passieren stimmt stimmen fehlt fehlen gefällt gefallen
+tut getan lässt lassen gelassen hält halten gehalten trägt tragen zieht ziehen legt legen gelegt stellt
+stellen gestellt setzt setzen gesetzt fängt fangen beginnt beginnen begonnen endet enden hört auf
+anfangen anrufen angerufen aufstehen aufgestanden aufhören aufmachen zumachen ausmachen anmachen
+einschalten ausschalten einkaufen eingekauft mitkommen mitbringen mitnehmen abholen abgeholt ankommen
+angekommen aussehen aussieht ansehen anschauen anziehen ausziehen umziehen aufräumen aufpassen zuhören
+zurückkommen vorbeikommen weitermachen weitergehen hinsetzen hinlegen ausruhen vergessen vergisst
+vergesse erinnern erinnere erinnerst bekommen bekomme bekommst bekommt gewinnen gewonnen verlieren
+verloren bezahlen bezahlt kosten kostet ändern ändert geändert benutzen benutzt funktionieren funktioniert
+probieren probiert erklären erklärt bedeuten bedeutet gehören wohnen wohne wohnst wohnt leben lebe lebst
+lebt sterben gestorben geboren heiraten verheiratet feiern gefeiert schenken geschenkt wünschen wünsche
+wünscht gewünscht danken bedanken entschuldigen entschuldige entschuldigung
+
+# --- kleine Wörter, Zeit, Ort, Art und Weise
+nicht nichts niemand jeder jede jedes jeden alle alles beide einige manche mehrere wenige viele
+welche welcher welches wessen wem wen wann wohin woher wieso weshalb wozu womit wofür worüber
+hier dort da drüben oben unten vorne hinten links rechts innen außen drinnen draußen überall nirgends
+irgendwo irgendwie irgendwann irgendwas hin her herein hinaus heraus hinein hinauf hinunter herunter
+weiter zusammen allein alleine gemeinsam miteinander zuhause daheim unterwegs
+heute gestern morgen übermorgen vorgestern jetzt gleich sofort bald später früher damals neulich
+inzwischen mittlerweile endlich schließlich zuerst zuletzt danach davor vorher nachher währenddessen
+oft selten manchmal meistens immer nie niemals häufig täglich ständig dauernd nochmal nochmals
+schon noch erst bereits gerade eben soeben kürzlich lange kurz
+sehr ziemlich ganz total völlig wirklich echt eigentlich natürlich selbstverständlich sicherlich bestimmt
+wahrscheinlich vielleicht eventuell möglicherweise hoffentlich leider zum Glück glücklicherweise
+ungefähr etwa circa fast beinahe kaum genug zu viel wenig weniger mehr meist mindestens höchstens
+auch außerdem zusätzlich sogar besonders vor allem hauptsächlich nämlich übrigens jedenfalls trotzdem
+dennoch allerdings jedoch sondern entweder weder obwohl während bevor nachdem seit seitdem solange
+sobald falls damit deshalb deswegen darum daher dadurch dafür dagegen darauf daran darin darüber davon
+dazu dazwischen daneben dahinter davor daraus dabei danach
+gegen ohne mit bei seit von aus zu nach vor über unter neben zwischen hinter durch für um bis statt
+trotz wegen während außer innerhalb außerhalb entlang gegenüber
+so genauso ebenso anders gleich ähnlich irgendwie überhaupt
+eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf zwanzig dreißig vierzig fünfzig hundert
+tausend Million erste erster zweite zweiter dritte dritter letzte letzter nächste nächster halb halbe
+doppelt einmal zweimal dreimal mehrmals paar
+
+# --- Eigenschaften
+gut besser beste bester schlecht schlechter schlimm schlimmer toll super prima klasse wunderbar
+herrlich großartig fantastisch perfekt okay in Ordnung nett lieb freundlich höflich lustig witzig
+komisch seltsam merkwürdig interessant spannend langweilig wichtig unwichtig richtig falsch wahr
+möglich unmöglich nötig notwendig einfach leicht schwer schwierig kompliziert schnell langsam früh
+spät pünktlich neu alt jung modern groß größer klein kleiner lang kurz breit schmal hoch niedrig tief
+dick dünn schwer leicht stark schwach laut leise ruhig still warm wärmer kalt kälter heiß kühl
+trocken nass feucht sauber schmutzig dreckig ordentlich hell dunkel bunt schön schöner hübsch hässlich
+voll leer offen geschlossen zu frei besetzt fertig bereit müde wach hungrig durstig satt gesund krank
+schwach fit munter erschöpft kaputt heil ganz frisch lecker süß sauer salzig scharf bitter weich hart
+glatt rau bequem unbequem gemütlich teuer billig günstig kostenlos reich arm glücklich unglücklich froh
+fröhlich traurig wütend sauer böse ärgerlich genervt nervös aufgeregt ängstlich ruhig entspannt
+zufrieden unzufrieden stolz dankbar einsam allein verliebt neugierig überrascht enttäuscht verwirrt
+unsicher sicher gefährlich vorsichtig mutig ehrlich klug schlau dumm fleißig faul geduldig ungeduldig
+bekannt fremd berühmt beliebt normal besonders typisch verschieden gleich eigene eigener eigenes
+ganze ganzer ganzes halbe letzte nächste andere anderer anderes weitere neue neuer neues alte alter
+altes gute guter gutes große großer großes kleine kleiner kleines schöne schöner schönes liebe lieber
+liebes rot blau grün gelb schwarz weiß grau braun orange rosa lila
+
+# --- Menschen und Familie
+Mensch Menschen Leute Mann Frau Kind Kinder Junge Mädchen Baby Herr Dame Freund Freundin Freunde
+Familie Eltern Mutter Vater Mama Papa Mutti Vati Sohn Tochter Bruder Schwester Geschwister Oma Opa
+Großmutter Großvater Großeltern Enkel Enkelin Enkelkinder Onkel Tante Cousin Cousine Neffe Nichte
+Ehemann Ehefrau Partner Partnerin Schwiegermutter Schwiegervater Schwager Schwägerin Nachbar Nachbarin
+Nachbarn Kollege Kollegin Kollegen Chef Chefin Arzt Ärztin Doktor Pfleger Pflegerin Schwester
+Therapeut Therapeutin Betreuer Betreuerin Assistent Assistentin Lehrer Lehrerin Schüler Student
+Gast Gäste Besuch Besucher Bekannte Bekannter Name Vorname Nachname Alter Geburtstag Person Leute
+
+# --- Körper, Gesundheit, Pflege
+Körper Kopf Gesicht Auge Augen Ohr Ohren Nase Mund Lippen Zahn Zähne Zunge Hals Nacken Schulter
+Schultern Arm Arme Hand Hände Finger Daumen Brust Bauch Rücken Hüfte Po Bein Beine Knie Fuß Füße Zeh
+Zehen Haut Haare Haar Herz Lunge Magen Blase Darm Blut Knochen Muskel Muskeln
+Schmerz Schmerzen Kopfschmerzen Bauchschmerzen Rückenschmerzen Zahnschmerzen weh wehtun tut weh
+Fieber Husten Schnupfen Erkältung Grippe Übelkeit übel schwindelig Schwindel Krampf Krämpfe juckt
+jucken drückt drücken zwickt brennt Durst Hunger Atem atmen Luft Schleim absaugen
+Medikament Medikamente Tablette Tabletten Tropfen Salbe Spritze Pflaster Verband Rezept Apotheke
+Krankenhaus Klinik Praxis Termin Untersuchung Behandlung Therapie Physiotherapie Ergotherapie
+Logopädie Operation Notfall Notarzt Krankenwagen Rollstuhl Rollator Bett Pflegebett Kissen Decke
+Lagerung umlagern umdrehen drehen aufsetzen hinlegen hochlagern Position Seite Rücken
+Toilette Klo Windel waschen duschen baden Dusche Bad Zähne putzen rasieren kämmen eincremen
+anziehen ausziehen umziehen Brille Hörgerät Taster Schalter Sprachcomputer Talker Tablet
+gesund krank Krankheit Besserung müde schlapp erschöpft ausruhen Pause Ruhe schlafen Schlaf
+aufwachen wecken Hilfe helfen bitte Vorsicht Achtung langsam warten stopp halt genug fertig
+
+# --- Essen und Trinken
+Essen Trinken Frühstück Mittagessen Abendessen Abendbrot Mahlzeit Hunger Durst Appetit Geschmack
+Wasser Mineralwasser Sprudel Saft Apfelsaft Orangensaft Tee Kaffee Milch Kakao Cola Limonade Bier Wein
+Sekt Schnaps Brot Brötchen Toast Butter Margarine Käse Wurst Schinken Marmelade Honig Ei Eier Müsli
+Joghurt Quark Sahne Suppe Brühe Eintopf Salat Gemüse Kartoffeln Kartoffel Nudeln Reis Pommes Pizza
+Fleisch Hähnchen Schnitzel Braten Bratwurst Fisch Soße Obst Apfel Banane Birne Orange Erdbeeren
+Kirschen Trauben Zitrone Tomate Tomaten Gurke Möhren Karotten Zwiebel Paprika Erbsen Bohnen Kuchen
+Torte Kekse Schokolade Eis Bonbon Pudding Nachtisch Dessert Süßes Zucker Salz Pfeffer Gewürz Öl Essig
+Teller Tasse Becher Glas Flasche Strohhalm Löffel Gabel Messer Besteck Serviette Schüssel Topf Pfanne
+kochen backen braten schneiden schmecken schmeckt probieren satt lecker heiß kalt warm füttern
+Sondenkost Sonde pürieren andicken schlucken verschluckt
+
+# --- Zuhause und Dinge
+Haus Wohnung Zimmer Wohnzimmer Schlafzimmer Küche Bad Badezimmer Flur Keller Balkon Terrasse Garten
+Garage Tür Türen Fenster Wand Boden Decke Treppe Aufzug Tisch Stuhl Sessel Sofa Couch Bett Schrank
+Regal Lampe Licht Heizung Fernseher Radio Telefon Handy Computer Laptop Tablet Bildschirm Tastatur
+Maus Drucker Kabel Ladegerät Akku Batterie Fernbedienung Uhr Wecker Schlüssel Tasche Koffer Geldbeutel
+Geld Karte Ausweis Papier Zettel Stift Kugelschreiber Buch Bücher Zeitung Zeitschrift Brief Post Paket
+Foto Fotos Bild Bilder Kalender Blume Blumen Pflanze Kerze Spiegel Vorhang Teppich Kissen Handtuch
+Seife Shampoo Zahnbürste Zahnpasta Taschentuch Müll Mülleimer Staubsauger Waschmaschine Spülmaschine
+Kühlschrank Herd Ofen Mikrowelle Kleidung Kleider Hose Hemd Pullover Jacke Mantel Kleid Rock T-Shirt
+Socken Schuhe Hausschuhe Mütze Schal Handschuhe Schlafanzug Unterwäsche Sache Sachen Ding Dinge Teil
+Stück Kiste Karton Tüte Beutel
+
+# --- Zeit, Wetter, Natur
+Zeit Uhr Stunde Stunden Minute Minuten Sekunde Moment Augenblick Tag Tage Woche Wochen Wochenende
+Monat Monate Jahr Jahre Morgen Vormittag Mittag Nachmittag Abend Nacht Mitternacht Montag Dienstag
+Mittwoch Donnerstag Freitag Samstag Sonntag Januar Februar März April Mai Juni Juli August September
+Oktober November Dezember Frühling Sommer Herbst Winter Weihnachten Ostern Silvester Neujahr
+Feiertag Ferien Urlaub Datum Termin Anfang Ende Mitte Zukunft Vergangenheit
+Wetter Sonne sonnig Regen regnet regnen Schnee schneit Wind windig Sturm Gewitter Wolke Wolken bewölkt
+Nebel Hitze Kälte Grad Temperatur Himmel Mond Sterne Natur Wald Baum Bäume Wiese Feld Berg Berge See
+Meer Strand Fluss Insel Tier Tiere Hund Katze Vogel Vögel Pferd Kuh Schwein Huhn Fisch Maus Hase
+
+# --- Unterwegs, Orte, Alltag
+Stadt Dorf Land Straße Weg Platz Park Brücke Bahnhof Flughafen Haltestelle Bus Bahn Zug Straßenbahn
+Auto Taxi Fahrrad Flugzeug Schiff Fahrt Reise Ausflug Spaziergang Ticket Fahrkarte Führerschein
+Geschäft Laden Supermarkt Markt Bäckerei Metzgerei Apotheke Bank Post Restaurant Café Kneipe Hotel
+Kino Theater Museum Kirche Schule Kindergarten Universität Büro Firma Arbeit Werkstatt Rathaus Amt
+Polizei Feuerwehr Friseur Schwimmbad Sporthalle Verein Zuhause Heimat Deutschland Österreich Schweiz
+Europa Welt Berlin Hamburg München Köln Frankfurt Stuttgart Dresden Leipzig Potsdam
+einkaufen Einkauf Preis Euro Cent Rechnung Quittung Angebot Kasse bezahlen bar Karte
+
+# --- Computer, Internet, Medien
+Internet Seite Webseite Link Suche suchen googeln Google E-Mail Mail Nachricht Nachrichten Anhang
+Adresse Passwort Benutzername anmelden abmelden einloggen Konto Programm App Datei Ordner Dokument
+Text speichern öffnen schließen löschen kopieren einfügen drucken herunterladen hochladen senden
+schicken geschickt antworten weiterleiten klicken scrollen tippen Fenster Browser Video Videos Film
+Filme Serie Folge Musik Lied Lieder Foto Spiel Spiele YouTube WhatsApp Facebook Netflix Mediathek
+Fernsehen Sendung Programm Sender Lautstärke lauter leiser Ton Bild Pause Stopp weiter zurück vor
+anrufen Anruf telefonieren Nummer Telefonnummer Videoanruf Kamera Mikrofon Lautsprecher WLAN Update
+Fehler Problem Lösung Frage Antwort Idee Hinweis Hilfe Anleitung Einstellung Einstellungen
+
+# --- Gefühle, Miteinander, Gespräch
+Gefühl Freude Spaß Glück Liebe Lust Laune Angst Sorge Sorgen Ärger Wut Trauer Schmerz Stress Ruhe
+Langeweile Heimweh Sehnsucht Hoffnung Wunsch Wünsche Traum Träume Gedanke Gedanken Meinung Grund
+Wahrheit Lüge Witz Geschichte Gespräch Wort Wörter Satz Sprache Stimme Blick Kuss Umarmung Gruß Grüße
+Glückwunsch Glückwünsche Dank Entschuldigung Verzeihung tschüss Wiedersehen guten willkommen
+Gesundheit prost Mahlzeit Geschenk Überraschung Fest Feier Party Hochzeit Beerdigung Besuch Einladung
+Verabredung Plan Pläne Ziel Aufgabe Arbeit Job Beruf Rente Hobby Sport Fußball Spiel Mannschaft Tor
+schwimmen wandern tanzen singen malen basteln Rätsel Karten Urlaub Reise
+
+# --- weitere häufige Wörter
+Sache Art Weise Beispiel Fall Seite Ort Stelle Richtung Nähe Menge Zahl Nummer Größe Farbe Form
+Unterschied Möglichkeit Gelegenheit Erfahrung Erinnerung Entscheidung Verantwortung Ordnung Recht
+Regel Gesetz Vertrag Antrag Formular Unterschrift Versicherung Krankenkasse Pflegekasse Pflegegrad
+Bescheid Behörde Kosten Hilfsmittel Verordnung Überweisung Befund Bericht Ergebnis Nachricht
+Information Informationen Thema Inhalt Titel Liste Tabelle Punkt Teil Rest Anzahl Hälfte Prozent
+Leben Tod Welt Gott Glaube Kirche Frieden Krieg Politik Regierung Wahl Staat Gesellschaft Wirtschaft
+Umwelt Klima Energie Strom Gas Benzin Technik Maschine Gerät Werkzeug Material Holz Metall Glas Stoff
+Kunst Musik Kultur Geschichte Wissenschaft Bildung Unterricht Prüfung Zeugnis Ausbildung Studium
+sollen sollst muss musst müsst könnt wollt dürft seid wart hattest hatten wurden worden geworden
+gewesen gehabt gekonnt gewollt gemusst lieber am liebsten am besten am meisten wenigstens zumindest
+gegenseitig persönlich direkt sofort plötzlich langsam allmählich komplett teilweise insgesamt
+tatsächlich offenbar anscheinend angeblich unbedingt keinesfalls gerne ungern absichtlich versehentlich
+aufregend anstrengend angenehm unangenehm praktisch nützlich hilfreich sinnvoll unnötig erlaubt
+verboten bereit erledigt gespannt verabredet beschäftigt verletzt behindert selbstständig abhängig
+unabhängig aufmerksam deutlich undeutlich verständlich unverständlich
+verändern verbessern verschieben verabreden vereinbaren verschreiben verordnen beantragen unterschreiben
+ausfüllen abgeben abschicken bestellen bestellt liefern geliefert reparieren repariert austauschen
+einstellen eingestellt aufladen aufgeladen anschließen angeschlossen ausprobieren ausprobiert üben geübt
+trainieren bewegen bewegt strecken dehnen massieren streicheln kuscheln umarmen küssen lächeln
+nicken schütteln zwinkern blinzeln zeigen deuten buchstabieren wiederholen wiederholt übersetzen
+vorlesen vorgelesen zuhören nachdenken überlegen überlegt entscheiden entschieden planen geplant
+organisieren kümmern gekümmert sorgen pflegen gepflegt betreuen betreut begleiten begleitet besorgen
+besorgt erledigen vorbereiten vorbereitet aufbauen abbauen einpacken auspacken tragen heben schieben
+ziehen drücken halten loslassen festhalten werfen fangen legen stellen setzen hängen kleben
+schneiden malen zeichnen basteln bauen nähen stricken gießen pflanzen ernten füttern streicheln
+spazieren wandern reisen fliegen schwimmen tanzen singen pfeifen klatschen jubeln schimpfen streiten
+gestritten vertragen verzeihen vermissen vermisse vermisst trösten ärgern geärgert stören gestört
+nerven langweilen interessieren interessiert wundern gewundert staunen überraschen genießen genossen
+entspannen erholen erholt träumen geträumt beten glauben zweifeln vertrauen vertraut versprechen
+versprochen lügen gelogen stimmen zustimmen ablehnen erlauben verbieten verboten empfehlen empfohlen
+raten geraten warnen gewarnt informieren informiert melden gemeldet mitteilen mitgeteilt berichten
+besprechen besprochen diskutieren erfahren verraten zeigen beweisen prüfen geprüft messen gemessen
+wiegen zählen gezählt rechnen gerechnet sparen gespart leihen geliehen tauschen teilen geteilt
+sammeln gesammelt aufheben wegwerfen putzen geputzt wischen saugen spülen aufhängen bügeln

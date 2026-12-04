@@ -1,0 +1,20 @@
+# Baut und testet bei jedem Push und Pull Request.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Bauen
+        run: dotnet build MouseScan.slnx -c Release
+      - name: Testen
+        run: dotnet test MouseScan.slnx -c Release --no-build --logger "console;verbosity=normal"

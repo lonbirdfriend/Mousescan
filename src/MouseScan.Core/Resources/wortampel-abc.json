@@ -1,0 +1,41 @@
+{
+  "id": "wortampel-abc",
+  "name": "Wortampel (ABC)",
+  "description": "Ampelfarben wie bei der Wortampel, Buchstaben alphabetisch wie bei T9.",
+  "rows": [
+    {
+      "name": "Grün",
+      "color": "#2E9E44",
+      "keys": [
+        { "number": "1", "chars": [ "a", "b", "c" ] },
+        { "number": "2", "chars": [ "d", "e", "f" ] }
+      ]
+    },
+    {
+      "name": "Gelb",
+      "color": "#F2C200",
+      "keys": [
+        { "number": "3", "chars": [ "g", "h", "i" ] },
+        { "number": "4", "chars": [ "j", "k", "l" ] },
+        { "number": "5", "chars": [ "m", "n", "o" ] }
+      ]
+    },
+    {
+      "name": "Rot",
+      "color": "#D63A2F",
+      "keys": [
+        { "number": "6", "chars": [ "p", "q", "r", "s" ] },
+        { "number": "7", "chars": [ "t", "u", "v" ] },
+        { "number": "8", "chars": [ "w", "x", "y", "z" ] }
+      ]
+    },
+    {
+      "name": "Grün unten",
+      "color": "#2E9E44",
+      "keys": [
+        { "number": "9", "chars": [ "ä", "ö", "ü", "ß" ] },
+        { "number": "", "label": ". , ? !", "speak": "Satzzeichen", "chars": [ ".", ",", "?", "!", "-" ] }
+      ]
+    }
+  ]
+}
