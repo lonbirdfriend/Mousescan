@@ -261,10 +261,10 @@ internal sealed class SettingsWindow : Window
         Slider(p, "Pause endet automatisch nach", "Damit niemand ausgesperrt bleibt, wenn die Pause vergessen wird. 0 = nie.", 0, 60, 1, () => _s.General.AutoResumeMinutes, v => _s.General.AutoResumeMinutes = (int)v, v => v == 0 ? "nie" : $"{v:0} min");
 
         p.Children.Add(Header("Updates"));
-        Check(p, "Automatisch nach Updates suchen", "Updates werden im Hintergrund geladen und beim nächsten Neustart installiert – nie mitten in der Bedienung.",
+        Check(p, "Automatisch nach Updates suchen", "Updates werden im Hintergrund geladen und beim nächsten Start von Mouse Scan installiert – nie mitten in der Bedienung.",
             () => _s.Update.Enabled, v => _s.Update.Enabled = v);
         Check(p, "Vorabversionen (Beta) erhalten", null, () => _s.Update.Prerelease, v => _s.Update.Prerelease = v);
-        p.Children.Add(Small("Update-Quelle (GitHub-Repository, leer = Standard):"));
+        p.Children.Add(Small("Update-Quelle (leer = Standard; sonst GitHub-Repository, Ordner oder Web-Adresse mit dem Update-Feed):"));
         var repo = new TextBox { Margin = new Thickness(0, 4, 0, 4) };
         _refresh.Add(() => repo.Text = _s.Update.RepoUrl);
         repo.TextChanged += (_, _) => _s.Update.RepoUrl = repo.Text;

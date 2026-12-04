@@ -62,8 +62,9 @@ Quellen: [OptiKey](https://github.com/OptiKey/OptiKey) ·
 5. **Farbe nie allein.** Jede Wortampel-Zeile hat Farbe **und** Form (● ▲ ■ ◆) **und** Position/Nummer.
 6. **Nichts verdecken.** Die Leiste meldet sich als Windows-AppBar an; maximierte Fenster rücken darüber.
 7. **Die Leiste sagt, was zu tun ist.** Beim Linien-Scan steht groß da, was gerade passiert und was Drücken bewirkt.
-8. **Betreuende sind Nutzer zweiter Ordnung.** Ein-Klick-Installation, Ein-Seiten-Einrichtung, Pause, die
-   von selbst endet, Hilferuf.
+8. **Selbst einrichten können.** Die Einrichtung (Taster, Tempo, Bedienart) läuft komplett über den einen Taster.
+   Betreuende sind Nutzer zweiter Ordnung: Ein-Klick-Installation, Pause, die von selbst endet, Einstellungsfenster
+   für die Feinheiten.
 
 ---
 
@@ -92,11 +93,24 @@ auf 10 s bzw. 25×); danach bleibt die Markierung auf dem Befehl stehen – einf
 **Filter für beide Bedienarten:** Entprellung · Mindestdruckdauer (mit echtem Zeitstempel) · Wiederholsperre gegen
 Nachzucken · Reaktionsausgleich (120 ms, nur für Menüfelder – die Linie bleibt stehen, wo sie ist). Der Zeitstempel stammt direkt aus dem Tastatur-/Maus-Hook.
 
-**Hilferuf aus jedem Zustand:** Taster lange halten (Standard 8 s); ein roter Balken zeigt den Fortschritt. Weil in
-„Halten & Loslassen“ das Halten zur Bedienung gehört, zählt die Zeit dort nicht, solange eine Markierung läuft. Ist
-der Durchlauf zu Ende, genügen 60 % der Hilfe-Zeit (mind. 5 s) – die Leiste sagt dann „weiter halten ruft Hilfe“.
-Normales Schreiben, Scrollen oder Löschen löst so keinen Fehlalarm aus. Beenden nur durch 2 s Halten oder einen
-Klick – ein Zucken beendet den Alarm nicht.
+**Listen laufen von selbst:** Alles unter „Mehr …“ – auch die Listen der Fenster und Programme – läuft ohne Halten.
+Wird ein solches Feld mit gedrücktem Taster gewählt, wartet die Liste, bis der Taster losgelassen ist. Lange Listen
+gedrückt zu durchlaufen war im Praxistest anstrengend und fehleranfällig. Schlägt das Aufbauen einer Liste fehl,
+schließt sich das Menü, statt hängen zu bleiben.
+
+**Ausblenden:** Mouse Scan lässt sich ganz ausblenden (Film, Präsentation, Spiel) – Leiste und Linien verschwinden,
+der reservierte Platz wird frei. In „Halten & Loslassen“ gehört Halten zur Bedienung; die Geste zählt deshalb erst,
+wenn der Durchlauf der obersten Ebene zu Ende ist und die Markierung auf „✕“ steht: von da an noch 3 s weiter halten
+(ein Balken zeigt den Fortschritt). In „Nur Tippen“: aus dem Ruhezustand 3 s halten. Schneller geht es über
+„Mehr … → Ausblenden“. **Ein Druck** auf den Taster blendet wieder ein; dieser Druck löst sonst nichts aus.
+Normales Schreiben, Scrollen oder Löschen blendet nicht aus. Die Zeit ist einstellbar, die Geste abschaltbar.
+
+**Vollbild:** Deckt ein fremdes Fenster den ganzen Bildschirm (Film, Präsentation, Spiel), blendet sich Mouse Scan
+einmal von selbst aus und kommt von selbst zurück, wenn das Vollbild endet. Wer es im Vollbild per Taster
+zurückholt, behält es. Abschaltbar.
+
+Einen **Hilferuf** (Alarm nach sehr langem Halten) gab es in früheren Versionen. Er löste im Alltag vor allem
+Fehlalarme aus – etwa wenn ein Menü hing – und wurde gestrichen.
 
 ---
 
@@ -113,14 +127,17 @@ unterschiedlich lang und unzuverlässig; er wurde entfernt.)
    Sehr langes Halten bricht ab („Loslassen bricht jetzt ab“).
 3. Eine waagerechte Linie läuft nach unten. **Drücken** – es wird sofort geklickt. Kein Bestätigungsmenü.
 
+Die Linien liegen **über allem** – auch über der eigenen Leiste und der Taskleiste. So ist die Linie die ganze Zeit
+zu sehen, und der Moment zum Drücken lässt sich besser abpassen.
+
 **Ziel-Magnet:** Während die Linien laufen, liest Mouse Scan im Hintergrund per UI Automation die Knöpfe, Links und
 Eingabefelder des aktiven Fensters. Liegt eines davon höchstens 16 px neben dem Fadenkreuz, wird es grün eingerahmt
 und beim Drücken sicher getroffen. Große Flächen (ganze Seiten, Listen) ziehen nicht an. Meldet ein Programm nichts,
 wird einfach der gewählte Punkt geklickt – der Magnet ist eine Hilfe, keine Voraussetzung.
 
 **Menü (Taster halten, loslassen nimmt):** Klicken · Scrollen · Schreiben · Seite zurück · Doppelklick ·
-Rechtsklick · Mehr … – **Mehr:** Ziehen · Fenster wechseln · Programme · Esc · Fenster schließen · Ruhemodus ·
-Hilfe rufen.
+Rechtsklick · Mehr … – **Mehr (läuft von selbst, Drücken nimmt):** Ziehen · Fenster wechseln · Programme · Esc ·
+Fenster schließen · Ausblenden · Einrichten.
 
 - **Doppelklick/Rechtsklick/Ziehen** starten den Linien-Scan und gelten nur für den nächsten Klick.
 - **Nach einem Klick in ein Eingabefeld** öffnet sich die Wortampel von selbst – aber nur, wenn der Klickpunkt
@@ -142,7 +159,8 @@ Hilfe rufen.
 - In „Nur Tippen“ bleibt die Markierung nach einem Schritt auf Runter/Hoch stehen: weiterdrücken scrollt weiter.
 
 **Startmenü und Alt+Tab** würden die Overlays verdecken. Deshalb bringt Mouse Scan eigene Listen mit:
-**Programme** (aus den Startmenü-Verknüpfungen, häufig benutzte zuerst) und **Fenster wechseln**.
+**Programme** (aus den Startmenü-Verknüpfungen, häufig benutzte zuerst) und **Fenster wechseln**. Beide Listen
+laufen von selbst. Die Programmliste wird im Hintergrund gelesen; Ordner ohne Zugriffsrecht werden übersprungen.
 
 ---
 
@@ -162,10 +180,14 @@ Ein Buchstabe in „Halten & Loslassen“: **halten** bis die Farbe leuchtet –
 Taste ihren ersten Buchstaben. Wer bei den Buchstaben zu lange hält, landet auf „↩ zurück“ und ist wieder bei den
 Tasten der Zeile, nicht am Anfang.
 
+**Buchstaben laufen schneller:** Zeilen und Tasten wollen gelesen und gefunden werden; in der Buchstabenebene stehen
+nur noch drei, vier bekannte Zeichen. Ein Buchstabe bleibt deshalb nur 65 % des Scan-Takts markiert (einstellbar,
+30–100 %).
+
 Ein zweites Layout „nach Häufigkeit“ (e n i / s r a …) ist ca. 20 % schneller; eigene Layouts als JSON.
 
 **Befehle (Feld 0, kurz tippen):** Leerzeichen · Löschen · Enter · Groß · Zahlen · Zeichen · Klicken · Mehr … –
-**Mehr:** ◀ · ▶ · Wort löschen · Rückgängig · Tab · Ruhemodus · Hilfe rufen. Zahlen und Zeichen bleiben für mehrere
+**Mehr:** ◀ · ▶ · Wort löschen · Rückgängig · Tab · Ausblenden. Zahlen und Zeichen bleiben für mehrere
 Eingaben offen.
 
 **Wortvorhersage:** Die Zeile „Wörter“ steht direkt nach den Befehlen – ein Vorschlag spart meist mehrere
@@ -197,7 +219,7 @@ Farben weiter.
 - **Ablaufbalken** am markierten Element zeigt, wann es weiterspringt (Timing-Hilfe).
 - Paletten: *Klassisch* (Grün/Gelb/Rot/Grün) oder *Farbenblind-sicher* (Okabe-Ito: Blaugrün/Gelb/Orange/Blau).
 - Tastenbeschriftung fest in Großbuchstaben; ⇧-Hinweis zeigt, ob groß geschrieben wird.
-- Hilferuf ohne Blinken (Anfallsrisiko), nur ruhiges Pulsieren.
+- Kein Blinken (Anfallsrisiko); Hinweise erscheinen ruhig in der Leiste.
 
 ---
 
@@ -206,7 +228,8 @@ Farben weiter.
 - **Taster**: jede Taste (USB-Interfaces), Maustaste (nicht links), Gamepad/**Xbox Adaptive Controller** (XInput).
 - **Software-Schalter**: EyeCommander (Blinzeln), Kamera-/Sprachschalter – simulierte Tasten werden akzeptiert.
 - **Lokale Schnittstelle** (Named Pipe `MouseScan.Switch`, nur aktueller Benutzer):
-  `MouseScan.exe --signal tap|down|up|pause|settings|mouse|keyboard|sleep` – für AutoHotkey, Stream Deck, Arduino.
+  `MouseScan.exe --signal tap|down|up|pause|settings|setup|mouse|keyboard|sleep|quit` – für AutoHotkey, Stream Deck,
+  Arduino (`sleep` blendet aus, `setup` öffnet die Einrichtung, `quit` beendet Mouse Scan sauber).
 - Ausgabe über `SendInput` → funktioniert mit jeder Anwendung, auch Grid 3/OptiKey parallel.
 
 ---
@@ -222,8 +245,8 @@ Farben weiter.
 - **Pause** endet automatisch; offene Einstellungen schließen sich nach 10 min ohne Eingabe.
 - Eingangsfilter wertet gebündelt ankommende Flanken korrekt (kein verlorener Druck, wenn die Oberfläche kurz hängt).
 - Nach Abbruch von Einstellungen/Reaktionstest gilt wieder der gespeicherte Taster; in offenen Dialogen löst der Taster keine Knöpfe aus.
-- Kernlogik automatisch getestet (69 Tests: Navigator, beide Bedienarten, Linien-Scan, Scroll-Modus, Ziel-Magnet,
-  Wortvorhersage, Hilferuf,
+- Kernlogik automatisch getestet (86 Tests: Navigator, beide Bedienarten, Linien-Scan, Scroll-Modus, Ziel-Magnet,
+  Wortvorhersage, Ausblenden, Einrichtung per Taster, Autostart-Regel,
   Einstellungs-Migration). Alte Einstellungsdateien werden übernommen – Taster und Tempo bleiben erhalten.
 - Die oberste Ebene wird bei jedem Öffnen frisch aufgebaut – Anzeige, Ansage und Auswahl der Wortvorschläge
   stimmen immer überein.
@@ -232,10 +255,26 @@ Farben weiter.
 
 - **Ein Klick:** `MouseScan-win-Setup.exe` (Velopack) installiert ohne Adminrechte nach `%LOCALAPPDATA%\MouseScan`,
   legt Verknüpfungen an und startet. Eigenständig (.NET ist enthalten).
-- **Ersteinrichtung auf einer Seite:** Taster drücken → „Los geht's“. Stil/Tempo optional, Tempo auch per 30-Sekunden-Reaktionstest. Warnung, wenn eine
-  normale Taste (Leertaste/Enter) als Taster eingelernt wird.
-- **Auto-Update:** Tag `v1.2.3` pushen → GitHub Actions baut, testet, packt (`vpk`) und veröffentlicht ein Release.
-  Installierte Versionen laden Updates im Hintergrund und installieren beim nächsten Neustart – nie mitten in der Bedienung.
+- **Einrichtung per Taster:** ① Taster zweimal drücken (das zweite Drücken bestätigt – ein Zufallstreffer wird so
+  nicht zum Taster). ② Tempo: Langsam · Mittel · Schnell · Messen (Reaktionstest, sechs Durchgänge) · Anderer Taster.
+  ③ Bedienart. ④ Start mit Windows. Die Auswahl läuft bewusst langsam von selbst (mindestens 2 s je Feld), Drücken
+  nimmt, was leuchtet; Anklicken mit der Maus geht auch. Warnung, wenn eine normale Taste (Leertaste/Enter) als
+  Taster eingelernt wird. Jederzeit wieder erreichbar über „Mehr … → Einrichten“ oder das Symbol im Infobereich.
+- **Autostart:** Eintrag im „Run“-Schlüssel des Benutzers (keine Adminrechte), gesetzt in der Einrichtung oder den
+  Einstellungen, entfernt bei der Deinstallation. Beim Start wird er abgeglichen: Die installierte Version übernimmt
+  ihn von einer anderen Kopie, eine Entwicklungs- oder USB-Kopie nimmt ihn der Installation nicht weg, ein Eintrag
+  auf eine gelöschte Kopie wird repariert. Der Pfad bleibt über Updates hinweg gleich.
+- **Veröffentlichen:** Tag `v1.2.3` auf `main` pushen → GitHub Actions prüft (Version, Stand liegt auf `main`), testet,
+  packt (`vpk`) und veröffentlicht das Release mit Installer, portabler ZIP und Update-Feed. Jeder Pull Request baut
+  den Installer zur Probe mit.
+- **Auto-Update:** Installierte Versionen suchen kurz nach dem Start und danach alle sechs Stunden, laden im
+  Hintergrund (meist nur ein kleines Delta) und installieren **beim nächsten Programmstart** – also in der Regel beim
+  nächsten Einschalten des PCs, nie mitten in der Bedienung. Wird Mouse Scan über das Menü beendet, installiert es
+  das Update still und bleibt beendet. Betreuende können es über das Symbol im Infobereich sofort einspielen.
+  Signale (`--signal …`) und ein zweiter Programmstart lösen bewusst keine Installation aus – sonst würde ein über
+  die Schnittstelle angebundener Taster das laufende Mouse Scan beenden.
+- **Update-Quelle:** das GitHub-Repository des Builds; alternativ ein Ordner/Netzlaufwerk oder eine Web-Adresse mit
+  dem Update-Feed (Einrichtungen ohne GitHub-Zugang, lokale Tests).
 - Einstellungen/Wörter in `%APPDATA%\MouseScan` (überleben Updates und Neuinstallation).
 
 ---
@@ -253,15 +292,3 @@ Farben weiter.
 | Sprachausgabe | liest Elemente vor | Takt wartet auf Ende der Ansage |
 | Profile | eine Einstellung | Export/Import, mehrere Profile (z. B. Tagesform) |
 | Code-Signatur | keine (SmartScreen-Warnung) | Azure Trusted Signing in `release.yml` aktivieren |
-
-
-
-
-
-
-
-
-
-
-
-

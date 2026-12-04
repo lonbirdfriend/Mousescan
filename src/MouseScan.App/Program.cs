@@ -5,40 +5,62 @@ namespace MouseScan.App;
 
 internal static class Program
 {
+    private const string SingleInstanceName = @"Local\MouseScan.SingleInstance";
+
     [STAThread]
     public static int Main(string[] args)
     {
-        // Muss als Erstes laufen: Velopack behandelt hier Installation, Updates und Deinstallation.
-        VelopackApp.Build()
-            .OnBeforeUninstallFastCallback(_ => Autostart.Set(false))
-            .Run();
-
-        // Signal an eine laufende Instanz senden: MouseScan.exe --signal tap|down|up|pause|settings|mouse|keyboard|sleep
+        // Signal an eine laufende Instanz senden:
+        // MouseScan.exe --signal tap|down|up|pause|settings|setup|mouse|keyboard|sleep|quit
+        // Steht bewusst vor Velopack: Ein Signal darf nie ein wartendes Update anstoßen – das würde das laufende
+        // Mouse Scan mitten in der Bedienung beenden (ein Taster kann über genau diesen Weg angebunden sein).
         if (args.Length >= 2 && args[0] == "--signal")
             return PipeBridge.Send(args[1]) ? 0 : 1;
 
-        // Bilder aller Ansichten erzeugen (Doku, visuelle Prüfung): MouseScan.exe --screenshots <Ordner>
-        if (args.Length >= 2 && args[0] == "--screenshots")
+        bool screenshots = args.Length >= 2 && args[0] == "--screenshots";
+        // Aufrufe des Installers/Updaters (--veloapp-install, --veloapp-updated, …) sind kein Programmstart.
+        bool hook = args.Any(a => a.StartsWith("--veloapp-", StringComparison.OrdinalIgnoreCase));
+
+        Mutex? mutex = null;
+        bool first = false;
+        if (!hook && !screenshots) mutex = new Mutex(true, SingleInstanceName, out first);
+        try
         {
-            var shotApp = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
-            shotApp.Startup += (_, _) =>
+            // Velopack behandelt hier Installation, Updates und Deinstallation. Ein bereits geladenes Update wird
+            // an dieser Stelle installiert (danach startet Mouse Scan neu) – aber nur beim echten Programmstart,
+            // nicht wenn Mouse Scan schon läuft.
+            VelopackApp.Build()
+                .SetAutoApplyOnStartup(first)
+                .OnBeforeUninstallFastCallback(_ => Autostart.Set(false))
+                .Run();
+            if (hook) return 0;   // Velopack beendet solche Aufrufe selbst; falls nicht, hier nichts starten
+
+            // Bilder aller Ansichten erzeugen (Doku, visuelle Prüfung): MouseScan.exe --screenshots <Ordner>
+            if (screenshots)
             {
-                try { Screenshots.Generate(args[1]); }
-                catch (Exception ex) { Log.Error("Screenshots", ex); }
-                shotApp.Shutdown();
-            };
-            return shotApp.Run();
-        }
+                var shotApp = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
+                shotApp.Startup += (_, _) =>
+                {
+                    try { Screenshots.Generate(args[1]); }
+                    catch (Exception ex) { Log.Error("Screenshots", ex); }
+                    shotApp.Shutdown();
+                };
+                return shotApp.Run();
+            }
 
-        using var mutex = new Mutex(true, @"Local\MouseScan.SingleInstance", out bool first);
-        if (!first)
+            if (!first)
+            {
+                // Läuft schon → Einstellungen der laufenden Instanz öffnen.
+                PipeBridge.Send("settings");
+                return 0;
+            }
+
+            var app = new App();
+            return app.Run();
+        }
+        finally
         {
-            // Läuft schon → Einstellungen der laufenden Instanz öffnen.
-            PipeBridge.Send("settings");
-            return 0;
+            mutex?.Dispose();
         }
-
-        var app = new App();
-        return app.Run();
     }
 }

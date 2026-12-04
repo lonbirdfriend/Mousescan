@@ -41,6 +41,8 @@ internal sealed class App : Application
     private ScanOverlayWindow _overlay = null!;
     private Forms.NotifyIcon _tray = null!;
     private Forms.ToolStripMenuItem _pauseItem = null!;
+    private Forms.ToolStripMenuItem _updateItem = null!;
+    private DispatcherTimer _updateTimer = null!;
     private DispatcherTimer _timer = null!;
     private SettingsWindow? _settingsWin;
     private FirstRunWindow? _firstRunWin;
@@ -116,7 +118,13 @@ internal sealed class App : Application
 
         _programs.Preload();
         if (!_settings.General.FirstRunDone) ShowFirstRun();
+        else Autostart.Sync(_settings.General.Autostart);
+
+        // Updates: kurz nach dem Start und danach alle sechs Stunden (der PC läuft oft tagelang durch).
         _ = CheckUpdatesAsync(interactive: false);
+        _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
+        _updateTimer.Tick += (_, _) => _ = CheckUpdatesAsync(interactive: false);
+        _updateTimer.Start();
     }
 
     private void WireControllers(KeyboardController kb, DesktopController desk)
@@ -561,6 +569,7 @@ internal sealed class App : Application
             case "keyboard": _ctl.SetMode(AppMode.Keyboard); break;
             case "sleep": _ctl.SetMode(AppMode.Sleep); break;
             case "setup": ShowFirstRun(switchKnown: true); break;
+            case "quit": Quit(); break;
         }
     }
 
@@ -606,7 +615,7 @@ internal sealed class App : Application
         _hub.ApplySettings(_settings);
         ApplyFilterSettings();
         _dock.ApplyTheme(Theme.For(_settings));
-        if (Autostart.IsEnabled() != _settings.General.Autostart) Autostart.Set(_settings.General.Autostart);
+        Autostart.Sync(_settings.General.Autostart);
         PlaceWindows();
     }
 
@@ -621,7 +630,27 @@ internal sealed class App : Application
     {
         if (!interactive) await Task.Delay(TimeSpan.FromSeconds(20));
         var msg = await UpdateService.CheckAndDownloadAsync(_settings, interactive);
+        ShowUpdateItem();
         if (msg != null) _tray.ShowBalloonTip(6000, "Mouse Scan", msg, Forms.ToolTipIcon.Info);
+    }
+
+    private void ShowUpdateItem()
+    {
+        var ready = UpdateService.ReadyVersion;
+        _updateItem.Visible = ready != null;
+        if (ready != null) _updateItem.Text = $"Update {ready} jetzt installieren (Neustart)";
+    }
+
+    /// <summary>Geladenes Update sofort einspielen – Mouse Scan ist dabei einige Sekunden weg.</summary>
+    private void InstallUpdateNow()
+    {
+        SaveWords();
+        _appBar.Remove();
+        _tray.Visible = false;
+        if (UpdateService.ApplyNowAndRestart(_settings)) return;   // kehrt bei Erfolg nicht zurück
+        _tray.Visible = true;
+        PlaceWindows();
+        _tray.ShowBalloonTip(6000, "Mouse Scan", "Das Update ließ sich nicht installieren (siehe Protokoll).", Forms.ToolTipIcon.Warning);
     }
 
     private void SaveWords()
@@ -649,6 +678,8 @@ internal sealed class App : Application
         menu.Items.Add(_pauseItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Nach Updates suchen", null, async (_, _) => await CheckUpdatesAsync(interactive: true));
+        _updateItem = new Forms.ToolStripMenuItem("Update jetzt installieren (Neustart)", null, (_, _) => InstallUpdateNow()) { Visible = false };
+        menu.Items.Add(_updateItem);
         menu.Items.Add("Beenden", null, (_, _) => Quit());
 
         _tray = new Forms.NotifyIcon { Icon = icon, Text = "Mouse Scan", Visible = true, ContextMenuStrip = menu };
@@ -658,6 +689,8 @@ internal sealed class App : Application
     private void Quit()
     {
         _timer.Stop();
+        _updateTimer.Stop();
+        UpdateService.ApplyOnExit(_settings);
         SaveWords();
         _appBar.Remove();
         _hub.Dispose();

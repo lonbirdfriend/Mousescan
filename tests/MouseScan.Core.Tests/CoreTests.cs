@@ -1425,3 +1425,41 @@ public class SettingsTests
         Assert.Equal(new AppSettings().Timing.StepMs, s.Timing.StepMs);
     }
 }
+
+public class AutostartPolicyTests
+{
+    private const string Installed = @"C:\Users\x\AppData\Local\MouseScan\current\MouseScan.exe";
+    private const string Dev = @"D:\src\bin\Release\MouseScan.exe";
+
+    [Fact]
+    public void Command_and_path_round_trip_even_with_spaces()
+    {
+        var exe = @"C:\Program Files\Mouse Scan\MouseScan.exe";
+        Assert.Equal(exe, AutostartPolicy.ExePath(AutostartPolicy.Command(exe)));
+        Assert.Equal(@"C:\a\b.exe", AutostartPolicy.ExePath(@"C:\a\b.exe --autostart"));
+        Assert.Null(AutostartPolicy.ExePath(null));
+        Assert.Null(AutostartPolicy.ExePath("   "));
+    }
+
+    [Fact]
+    public void Missing_entry_is_written_and_a_matching_one_is_left_alone()
+    {
+        Assert.True(AutostartPolicy.ShouldRewrite(null, Dev, registeredExists: false, currentIsInstalled: false));
+        Assert.False(AutostartPolicy.ShouldRewrite(AutostartPolicy.Command(Installed), Installed.ToUpperInvariant(), true, true));
+    }
+
+    [Fact]
+    public void Installed_version_takes_over_from_another_copy_but_not_the_other_way_round()
+    {
+        // Eintrag zeigt auf die Entwicklungskopie, jetzt läuft die installierte Version → umstellen
+        Assert.True(AutostartPolicy.ShouldRewrite(AutostartPolicy.Command(Dev), Installed, registeredExists: true, currentIsInstalled: true));
+        // Eintrag zeigt auf die Installation, jetzt läuft eine andere Kopie → Finger weg
+        Assert.False(AutostartPolicy.ShouldRewrite(AutostartPolicy.Command(Installed), Dev, registeredExists: true, currentIsInstalled: false));
+    }
+
+    [Fact]
+    public void Entry_pointing_to_a_deleted_copy_is_repaired()
+    {
+        Assert.True(AutostartPolicy.ShouldRewrite(AutostartPolicy.Command(@"E:\weg\MouseScan.exe"), Dev, registeredExists: false, currentIsInstalled: false));
+    }
+}
