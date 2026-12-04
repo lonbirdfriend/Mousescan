@@ -11,16 +11,28 @@ public enum DesktopPhase
     Menu,
     /// <summary>Linien-Scan: senkrechte Linie läuft, steht (Halten = zurück), waagerechte Linie läuft, steht.</summary>
     SweepX, FineX, SweepY, FineY,
+    /// <summary>Klick-Auswahl: Beide Linien stehen, der Taster wird gehalten – Linksklick · Rechtsklick · … laufen.</summary>
+    Choice,
     /// <summary>Wartet aufs Loslassen, danach startet die vorgemerkte Folgeaktion.</summary>
     WaitRelease,
 }
 
-/// <summary><see cref="Point"/>: nur eine Stelle wählen (wo gescrollt wird) – es wird nicht geklickt.</summary>
-public enum ClickKind { Left, Double, Right, Drag, Point }
+/// <summary><see cref="Point"/>: nur eine Stelle wählen (wo gescrollt wird) – es wird nicht geklickt.
+/// <see cref="Hover"/>: nur den Mauszeiger hinsetzen.</summary>
+public enum ClickKind { Left, Double, Right, Drag, Point, Middle, Hover }
 public enum ScrollDir { Down, Up }
-public enum SystemAction { Back, Escape, CloseWindow }
+
+/// <summary>Befehle an Windows und das Programm im Vordergrund – jeweils eine Tastenkombination.</summary>
+public enum SystemAction
+{
+    Back, Escape, CloseWindow,
+    Forward, Reload, NewTab, NextTab, CloseTab, Fullscreen,
+    PlayPause, VolumeUp, VolumeDown, Mute, ZoomIn, ZoomOut,
+    Enter, Tab, Copy, Paste, ShowDesktop,
+}
 
 public sealed class DesktopRootTag { public static readonly DesktopRootTag I = new(); }
+public sealed class ClickChoiceTag { public static readonly ClickChoiceTag I = new(); }
 public sealed record DesktopItemTag(string Id);
 
 /// <summary>
@@ -36,6 +48,13 @@ public sealed record DesktopItemTag(string Id);
 /// Linien-Scan: Eine senkrechte Linie läuft von links nach rechts – Drücken hält sie genau dort an, wo sie steht.
 /// Wer gedrückt hält, lässt sie langsam zurücklaufen (falls sie schon zu weit war); Loslassen übernimmt.
 /// Dann läuft eine waagerechte Linie von oben nach unten – Drücken (und Loslassen) klickt.
+///
+/// Klick-Auswahl („Halten &amp; Loslassen“): Wer an der zweiten Linie gedrückt hält, entscheidet in diesem Moment,
+/// wie geklickt wird – Linksklick · Rechtsklick · Doppelklick · Ziehen … laufen, Loslassen nimmt, was leuchtet.
+/// Gleich wieder loslassen bleibt ein ganz normaler Linksklick.
+///
+/// Welche Einträge die Menüs zeigen und in welcher Reihenfolge, steht in den Einstellungen
+/// (<see cref="MenuSettings"/>, Auswahl: <see cref="MenuCatalog"/>).
 /// </summary>
 public sealed class DesktopController
 {
@@ -47,6 +66,9 @@ public sealed class DesktopController
     private int _fineDir = -1;
     private Action<TimeSpan>? _afterRelease;
     private bool _quiet;
+    private (int X, int Y)? _pointer;
+    private (int X, int Y) _choicePoint;
+    private ScreenElement? _choiceTarget;
     private IReadOnlyList<ScreenElement>? _targets;
     private AppSettings _settings = null!;
 
@@ -58,7 +80,7 @@ public sealed class DesktopController
         // Schließt das Menü von sich aus (durchgelaufen, ✕) → Ruhezustand.
         Nav.Closed += _ =>
         {
-            if (!_quiet && Phase == DesktopPhase.Menu) ToIdle();
+            if (!_quiet && Phase is DesktopPhase.Menu or DesktopPhase.Choice) ToIdle();
         };
     }
 
@@ -91,6 +113,11 @@ public sealed class DesktopController
     public bool RootRunEnded => Phase == DesktopPhase.Menu && Nav.Levels.Count == 1 && Nav.Current?.Parked == true;
 
     private bool HoldStyle => Settings.Timing.Style == InteractionStyle.Wortampel;
+    private double ListFactor => Settings.Tempo.ListPercent / 100.0;
+
+    /// <summary>An der zweiten Linie öffnet Halten die Klick-Auswahl – nur beim einfachen „Klicken“; wer im Menü
+    /// schon Doppelklick, Rechtsklick oder Ziehen gewählt hat, hat sich bereits entschieden.</summary>
+    public bool ChoiceAhead => HoldStyle && Settings.Mouse.ClickChoice && PendingClick == ClickKind.Left;
 
     /// <summary>Liefert die Programme als Scan-Felder – von der App gesetzt.</summary>
     public Func<IReadOnlyList<ScanItem>>? ProgramsProvider { get; set; }
@@ -102,6 +129,8 @@ public sealed class DesktopController
     /// <summary>Der Linien-Scan beginnt: Die App sammelt im Hintergrund die Bedienflächen für den Ziel-Magneten.</summary>
     public event Action? TargetsRequested;
     public event Action<ClickKind, int, int, ScreenElement?>? Click;
+    /// <summary>Den Mauszeiger an die Stelle (x, y) setzen, ohne zu klicken (Hover).</summary>
+    public event Action<int, int>? PointerMove;
     public event Action<int, int, int, int>? Drag;
     /// <summary>Ein Scroll-Schritt an der Stelle (x, y).</summary>
     public event Action<ScrollDir, int, int>? Scroll;
@@ -147,9 +176,11 @@ public sealed class DesktopController
                 PressStartedAt = now;
                 // Halten & Loslassen: Das erste Feld bleibt nur kurz – wer kurz tippt, klickt (bzw. scrollt runter).
                 Nav.Open(RootItems(), now, held: true, DesktopRootTag.I,
-                    firstStepMs: HoldStyle ? Settings.Timing.TapMaxMs : null, holdRootOnly: true);
+                    firstStepMs: HoldStyle ? Settings.Timing.TapMaxMs : null, holdRootOnly: true,
+                    stepFactor: Settings.Tempo.MenuPercent / 100.0);
                 break;
             case DesktopPhase.Menu:
+            case DesktopPhase.Choice:
                 Nav.OnDown(now);
                 break;
             case DesktopPhase.SweepX:
@@ -171,10 +202,12 @@ public sealed class DesktopController
                 var (pos, dir) = SweepAt(now, Height) ?? (LineY, 1);
                 _coarse = LineY = pos;
                 _fineDir = -dir;
+                Feedback?.Invoke(FeedbackKind.Select);
+                if (ChoiceAhead) { OpenChoice(now); break; }
                 Phase = DesktopPhase.FineY;
                 _fineStart = now + TimeSpan.FromMilliseconds(Settings.Timing.TapMaxMs);
                 UpdateHover();
-                Feedback?.Invoke(FeedbackKind.Select);
+                MovePointer();
                 Changed?.Invoke();
                 break;
             }
@@ -188,6 +221,7 @@ public sealed class DesktopController
         switch (Phase)
         {
             case DesktopPhase.Menu:
+            case DesktopPhase.Choice:
                 Nav.OnUp(now);
                 break;
             case DesktopPhase.FineX:
@@ -197,6 +231,7 @@ public sealed class DesktopController
                 _phaseStart = now;
                 LineY = 0;
                 UpdateHover();
+                MovePointer();
                 Changed?.Invoke();
                 break;
             case DesktopPhase.FineY:
@@ -217,6 +252,7 @@ public sealed class DesktopController
         switch (Phase)
         {
             case DesktopPhase.Menu:
+            case DesktopPhase.Choice:
                 Nav.Tick(now);
                 break;
             case DesktopPhase.SweepX:
@@ -232,6 +268,7 @@ public sealed class DesktopController
                 if (y == null) { Cancel(); return; }
                 LineY = y.Value.Pos;
                 UpdateHover();
+                MovePointer();
                 break;
             }
             case DesktopPhase.FineX:
@@ -240,6 +277,7 @@ public sealed class DesktopController
             case DesktopPhase.FineY:
                 LineY = FinePos(now, Height);
                 UpdateHover();
+                MovePointer();
                 break;
         }
     }
@@ -249,17 +287,17 @@ public sealed class DesktopController
     /// <summary>Oberste Ebene des aktuellen Modus. Das erste Feld ist „Feld 0“ (= kurz tippen).</summary>
     public IReadOnlyList<ScanItem> RootItems() => ScrollMode ? ScrollItems() : ClickItems();
 
-    /// <summary>Klick-Modus, nach Häufigkeit beim Surfen geordnet.</summary>
-    private IReadOnlyList<ScanItem> ClickItems() => new List<ScanItem>
+    /// <summary>Klick-Modus: „Klicken“ ist immer Feld 0 (= kurz tippen), „Mehr …“ steht immer am Ende. Dazwischen
+    /// stehen die Einträge so, wie sie eingestellt sind (Standard: nach Häufigkeit beim Surfen geordnet).</summary>
+    private IReadOnlyList<ScanItem> ClickItems()
     {
-        ClickType(ClickKind.Left, "Klicken", "klick"),
-        new() { Label = "⇕ Scrollen", Speak = "scrollen", Tag = new DesktopItemTag("scroll"), Execute = () => Then(_ => EnterScrollMode()) },
-        new() { Label = "Schreiben", Speak = "schreiben", Tag = new DesktopItemTag("keyboard"), Execute = () => Then(_ => { ToIdle(); SwitchToKeyboardRequested?.Invoke(); }) },
-        Sys(SystemAction.Back, "← Seite zurück", "eine Seite zurück", "back"),
-        ClickType(ClickKind.Double, "Doppelklick", "double"),
-        ClickType(ClickKind.Right, "Rechtsklick", "right"),
-        new() { Label = "Mehr …", Speak = "mehr", Tag = new DesktopItemTag("more"), Children = MoreItems },
-    };
+        var list = new List<ScanItem> { ClickType(ClickKind.Left, "Klicken", "klick") };
+        foreach (var id in Settings.Menus.Main)
+            if (Build(id, root: true) is { } item) list.Add(item);
+        if (Settings.Menus.More.Count > 0)
+            list.Add(new ScanItem { Label = "Mehr …", Speak = "mehr", Tag = new DesktopItemTag("more"), ChildStepFactor = ListFactor, Children = MoreItems });
+        return list;
+    }
 
     /// <summary>
     /// Scroll-Modus: Runter ist Feld 0 (kurz tippen), damit sich beim Lesen einfach weitertippen lässt.
@@ -273,16 +311,43 @@ public sealed class DesktopController
         ClickType(ClickKind.Point, "✥ Andere Stelle", "point", "andere Stelle wählen"),
     };
 
-    private IReadOnlyList<ScanItem> MoreItems() => new List<ScanItem>
+    private IReadOnlyList<ScanItem> MoreItems()
     {
-        ClickType(ClickKind.Drag, "Ziehen", "drag"),
-        new() { Label = "Fenster wechseln", Speak = "Fenster wechseln", Tag = new DesktopItemTag("windows"), Children = () => WindowsProvider?.Invoke() ?? Array.Empty<ScanItem>() },
-        new() { Label = "Programme", Speak = "Programm starten", Tag = new DesktopItemTag("programs"), Children = () => ProgramsProvider?.Invoke() ?? Array.Empty<ScanItem>() },
-        Sys(SystemAction.Escape, "Esc", "Escape", "esc"),
-        Sys(SystemAction.CloseWindow, "Fenster schließen", "Fenster schließen", "close"),
-        new() { Label = "Ausblenden", Speak = "ausblenden", Tag = new DesktopItemTag("sleep"), Execute = () => Then(_ => { ToIdle(); SleepRequested?.Invoke(); }) },
-        new() { Label = "⚙ Einrichten", Speak = "einrichten", Tag = new DesktopItemTag("setup"), Execute = () => Then(_ => { ToIdle(); SetupRequested?.Invoke(); }) },
-    };
+        var list = new List<ScanItem>();
+        foreach (var id in Settings.Menus.More)
+            if (Build(id, root: false) is { } item) list.Add(item);
+        return list;
+    }
+
+    /// <summary>Ein Menüfeld aus dem Katalog bauen.</summary>
+    /// <param name="root">Das Feld steht in der Hauptauswahl (läuft beim Halten) – sonst unter „Mehr …“.</param>
+    private ScanItem? Build(string id, bool root)
+    {
+        if (MenuCatalog.Action(id) is not { } e) return null;
+        var tag = new DesktopItemTag(e.Id);
+        if (e.Click is { } kind) return ClickType(kind, e.Label, e.Id, e.Speak);
+        if (e.System is { } action)
+        {
+            if (!e.Repeat) return Sys(action, e.Label, e.Speak, e.Id);
+            // Lauter, Größer, nächster Tab …: Die Markierung bleibt danach auf dem Feld – noch einmal drücken wiederholt,
+            // unter „Mehr …“ wiederholt auch Halten. In der gehaltenen Hauptauswahl gilt wie überall: Loslassen nimmt einmal.
+            return new ScanItem
+            {
+                Label = e.Label, Speak = e.Speak, Tag = tag, Repeat = !root || !HoldStyle,
+                Execute = () => System?.Invoke(action),
+            };
+        }
+        return e.Id switch
+        {
+            "scroll" => new ScanItem { Label = e.Label, Speak = e.Speak, Tag = tag, Execute = () => Then(_ => EnterScrollMode()) },
+            "keyboard" => new ScanItem { Label = e.Label, Speak = e.Speak, Tag = tag, Execute = () => Then(_ => { ToIdle(); SwitchToKeyboardRequested?.Invoke(); }) },
+            "windows" => new ScanItem { Label = e.Label, Speak = e.Speak, Tag = tag, ChildStepFactor = ListFactor, Children = () => WindowsProvider?.Invoke() ?? Array.Empty<ScanItem>() },
+            "programs" => new ScanItem { Label = e.Label, Speak = e.Speak, Tag = tag, ChildStepFactor = ListFactor, Children = () => ProgramsProvider?.Invoke() ?? Array.Empty<ScanItem>() },
+            "sleep" => new ScanItem { Label = e.Label, Speak = e.Speak, Tag = tag, Execute = () => Then(_ => { ToIdle(); SleepRequested?.Invoke(); }) },
+            MenuCatalog.Setup => new ScanItem { Label = e.Label, Speak = e.Speak, Tag = tag, Execute = () => Then(_ => { ToIdle(); SetupRequested?.Invoke(); }) },
+            _ => null,
+        };
+    }
 
     private ScanItem ClickType(ClickKind k, string label, string id, string? speak = null) => new()
     {
@@ -334,6 +399,7 @@ public sealed class DesktopController
         FixedX = null;
         LineX = LineY = 0;
         HoverTarget = null;
+        _pointer = null;
         _targets = null;
         if (UseMagnet) TargetsRequested?.Invoke();
         Changed?.Invoke();
@@ -341,6 +407,83 @@ public sealed class DesktopController
 
     /// <summary>Beim Wählen der Scroll-Stelle zieht nichts an – dort zählt der Punkt selbst.</summary>
     private bool UseMagnet => Settings.Mouse.TargetMagnet && PendingClick != ClickKind.Point;
+
+    // ------------------------------------------------------------------ Klick-Auswahl
+
+    /// <summary>Die Stelle, an der die Klick-Auswahl wirkt.</summary>
+    public (int X, int Y) ChoicePoint => _choicePoint;
+
+    /// <summary>
+    /// Beide Linien stehen, der Taster ist gedrückt: Die Auswahl läuft, solange gehalten wird. „Linksklick“ bleibt
+    /// eine volle Feldlänge stehen – kurz tippen und ruhiges Loslassen bedeuten beide dasselbe.
+    /// </summary>
+    private void OpenChoice(TimeSpan now)
+    {
+        Phase = DesktopPhase.Choice;
+        UpdateHover();
+        _choiceTarget = HoverTarget;
+        _choicePoint = TargetSnap.ClickPoint(_choiceTarget, FixedX ?? 0, LineY);
+        MovePointer();
+        double factor = Settings.Tempo.ChoicePercent / 100.0;
+        int first = Math.Max(Settings.Timing.TapMaxMs, (int)((Settings.Timing.StepMs + Settings.Timing.FirstItemExtraMs) * factor));
+        Nav.Open(ChoiceItems(), now, held: true, ClickChoiceTag.I, firstStepMs: first, stepFactor: factor);
+    }
+
+    /// <summary>„Linksklick“ ist immer das erste Feld; danach die eingestellten Einträge. Das Schlussfeld ✕ klickt nicht.</summary>
+    public IReadOnlyList<ScanItem> ChoiceItems()
+    {
+        var list = new List<ScanItem> { ChoiceItem("left", "Linksklick", "Linksklick", () => FinishChoice(ClickKind.Left)) };
+        foreach (var id in Settings.Menus.Choice)
+        {
+            if (MenuCatalog.Click(id) is not { } e) continue;
+            list.Add(e.Click switch
+            {
+                ClickKind.Drag => ChoiceItem(e.Id, e.Label, e.Speak, () =>
+                {
+                    PendingClick = ClickKind.Drag;
+                    DragFrom = _choicePoint;
+                    Then(StartLineScan);
+                }),
+                { } kind => ChoiceItem(e.Id, e.Label, e.Speak, () => FinishChoice(kind)),
+                // Neu zielen: Die senkrechte Linie bleibt, die waagerechte läuft noch einmal.
+                _ => ChoiceItem(e.Id, e.Label, e.Speak, () => Then(t =>
+                {
+                    Phase = DesktopPhase.SweepY;
+                    _phaseStart = t;
+                    LineY = 0;
+                    UpdateHover();
+                    MovePointer();
+                    Changed?.Invoke();
+                })),
+            });
+        }
+        return list;
+    }
+
+    private static ScanItem ChoiceItem(string id, string label, string speak, Action execute) =>
+        new() { Label = label, Speak = speak, Tag = new DesktopItemTag(id), Execute = execute };
+
+    private void FinishChoice(ClickKind kind)
+    {
+        var (x, y) = _choicePoint;
+        var target = _choiceTarget;
+        ToIdle();
+        if (kind == ClickKind.Hover) PointerMove?.Invoke(x, y);
+        else Click?.Invoke(kind, x, y, target);
+    }
+
+    /// <summary>
+    /// Hover: Der Mauszeiger läuft mit der zweiten Linie mit. Webseiten und Programme reagieren darauf wie auf eine
+    /// echte Maus (Vorschaubilder, aufklappende Menüs, Bedienleisten von Videos) – und man sieht, was getroffen wird.
+    /// </summary>
+    private void MovePointer()
+    {
+        if (!Settings.Mouse.HoverFollow || PendingClick == ClickKind.Point || FixedX is not { } fx) return;
+        var p = TargetSnap.ClickPoint(HoverTarget, fx, LineY);
+        if (p == _pointer) return;
+        _pointer = p;
+        PointerMove?.Invoke(p.X, p.Y);
+    }
 
     private void ExecuteAt(double px, double py)
     {
@@ -368,13 +511,14 @@ public sealed class DesktopController
         ToIdle();
         Feedback?.Invoke(FeedbackKind.Select);
         if (kind == ClickKind.Drag && from is { } f) Drag?.Invoke(f.X, f.Y, x, y);
+        else if (kind == ClickKind.Hover) PointerMove?.Invoke(x, y);
         else Click?.Invoke(kind, x, y, target);
     }
 
     private void UpdateHover()
     {
         ScreenElement? t = null;
-        if (UseMagnet && FixedX is { } fx && Phase is DesktopPhase.SweepY or DesktopPhase.FineY)
+        if (UseMagnet && FixedX is { } fx && Phase is DesktopPhase.SweepY or DesktopPhase.FineY or DesktopPhase.Choice)
             t = TargetSnap.Find(_targets, fx, LineY, Settings.Mouse.MagnetRadiusPx);
         if (ReferenceEquals(t, HoverTarget)) return;
         HoverTarget = t;

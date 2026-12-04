@@ -571,6 +571,7 @@ public class DesktopTests
         public List<ScrollDir> Scrolls = new();
         public (int x, int y) ScrollAt;
         public List<SystemAction> Sys = new();
+        public List<(int x, int y)> Moves = new();
         public int Keyboard, Sleep, Setup, TargetRequests;
 
         public void Press(double ms = 20) { D.OnDown(Sim.At); Sim.Wait(ms); D.OnUp(Sim.At); }
@@ -586,6 +587,7 @@ public class DesktopTests
         var rig = new Rig { D = d, Sim = new Sim(d.Tick) };
         d.Click += (k, x, y, el) => rig.Clicks.Add((k, x, y, el));
         d.Drag += (a, b, c, e) => rig.Drags.Add((a, b, c, e));
+        d.PointerMove += (x, y) => rig.Moves.Add((x, y));
         d.Scroll += (dir, x, y) => { rig.Scrolls.Add(dir); rig.ScrollAt = (x, y); };
         d.System += rig.Sys.Add;
         d.SwitchToKeyboardRequested += () => rig.Keyboard++;
@@ -812,6 +814,208 @@ public class DesktopTests
         Assert.Equal(DesktopPhase.Idle, r.D.Phase);
         Assert.Empty(r.Clicks);
         Assert.Empty(r.Scrolls);
+    }
+
+    // ------------------------------------------------------------------ Klick-Auswahl, Hover
+    // Klick-Auswahl beim Halten an der zweiten Linie: Linksklick 0–100 · Rechtsklick 100–200 · Doppelklick 200–300 ·
+    // Ziehen 300–400 · Zeigen 400–500 · danach steht die Markierung auf ✕.
+
+    /// <summary>Kurz tippen, erste Linie bei x anhalten, zweite Linie bis y laufen lassen (noch nicht gedrückt).</summary>
+    private static void ToSecondLine(Rig r, double x, double y)
+    {
+        r.Press();
+        r.Sim.Until(r.Sim.Now + x);
+        r.Press();
+        r.Sim.Wait(y * 2);
+    }
+
+    [Fact]
+    public void Holding_at_the_second_line_offers_the_click_choice()
+    {
+        var r = Create();
+        ToSecondLine(r, 400, 200);
+        r.D.OnDown(r.Sim.At);
+        Assert.Equal(DesktopPhase.Choice, r.D.Phase);
+        Assert.Equal("Linksklick", Lit(r));
+        r.Sim.Wait(150);
+        Assert.Equal("Rechtsklick", Lit(r));
+        Assert.Empty(r.Clicks);                                   // entschieden wird erst beim Loslassen
+        r.D.OnUp(r.Sim.At);
+        var c = Assert.Single(r.Clicks);
+        Assert.Equal(ClickKind.Right, c.k);
+        Assert.InRange(c.x, 395, 405);
+        Assert.InRange(c.y, 195, 205);
+        Assert.Equal(DesktopPhase.Idle, r.D.Phase);
+    }
+
+    [Fact]
+    public void A_calm_release_is_still_a_plain_left_click()
+    {
+        var r = Create();
+        ToSecondLine(r, 400, 200);
+        r.HoldFor(80);                                            // länger als „kurz tippen“ (50 ms), aber noch Linksklick
+        Assert.Equal(ClickKind.Left, Assert.Single(r.Clicks).k);
+    }
+
+    [Fact]
+    public void Releasing_at_the_end_of_the_click_choice_does_not_click()
+    {
+        var r = Create();
+        ToSecondLine(r, 400, 200);
+        r.D.OnDown(r.Sim.At);
+        r.Sim.Wait(700);
+        Assert.True(r.D.Nav.Current!.Parked);
+        Assert.False(r.D.RootRunEnded);                           // hier blendet weiteres Halten nichts aus
+        r.D.OnUp(r.Sim.At);
+        Assert.Empty(r.Clicks);
+        Assert.Equal(DesktopPhase.Idle, r.D.Phase);
+    }
+
+    [Fact]
+    public void Click_choice_starts_a_drag_from_the_chosen_point()
+    {
+        var r = Create();
+        ToSecondLine(r, 200, 100);
+        r.HoldFor(350);                                           // Ziehen
+        Assert.Equal(DesktopPhase.SweepX, r.D.Phase);
+        Assert.Equal((200, 100), (Near(r.D.DragFrom!.Value.X, 200), Near(r.D.DragFrom!.Value.Y, 100)));
+        Pick(r, r.Sim.Now, 600, 300);                             // am Ziel gibt es keine Auswahl mehr
+        var d = Assert.Single(r.Drags);
+        Assert.InRange(d.x2, 590, 610);
+        Assert.InRange(d.y2, 290, 310);
+        Assert.Empty(r.Clicks);
+    }
+
+    [Fact]
+    public void Pointer_follows_the_second_line_and_can_stay_without_a_click()
+    {
+        var r = Create();
+        r.Press();
+        r.Sim.Until(r.Sim.Now + 400);
+        Assert.Empty(r.Moves);                                    // an der ersten Linie steht die Stelle noch nicht fest
+        r.Press();
+        r.Sim.Wait(400);
+        Assert.True(r.Moves.Count > 10);
+        Assert.InRange(r.Moves.Last().x, 395, 405);
+        Assert.InRange(r.Moves.Last().y, 195, 205);
+
+        r.HoldFor(450);                                           // Zeigen: Zeiger bleibt, kein Klick
+        Assert.Empty(r.Clicks);
+        Assert.InRange(r.Moves.Last().y, 195, 205);
+        Assert.Equal(DesktopPhase.Idle, r.D.Phase);
+    }
+
+    [Fact]
+    public void Hover_and_click_choice_can_be_switched_off()
+    {
+        var s = T.Fast();
+        s.Mouse.HoverFollow = false;
+        s.Mouse.ClickChoice = false;
+        var r = Create(s);
+        ToSecondLine(r, 400, 200);
+        Assert.Empty(r.Moves);
+        r.D.OnDown(r.Sim.At);
+        Assert.Equal(DesktopPhase.FineY, r.D.Phase);              // wie früher: Halten lässt die Linie zurücklaufen
+        r.Sim.Wait(50 + 200);
+        Assert.InRange(r.D.LineY, 170, 180);
+        r.D.OnUp(r.Sim.At);
+        Assert.Equal(ClickKind.Left, Assert.Single(r.Clicks).k);
+
+        Assert.False(new DesktopController(T.Fast(InteractionStyle.Tap)).ChoiceAhead);   // „Nur Tippen“: Drücken klickt
+    }
+
+    [Fact]
+    public void Click_choice_can_aim_again()
+    {
+        var s = T.Fast();
+        s.Menus.Choice = new() { "again" };
+        var r = Create(s);
+        ToSecondLine(r, 400, 200);
+        r.HoldFor(150);                                           // Neu zielen
+        Assert.Equal(DesktopPhase.SweepY, r.D.Phase);
+        Assert.InRange(r.D.FixedX!.Value, 395, 405);              // die senkrechte Linie bleibt
+        r.Sim.Wait(100);
+        r.Press();
+        var c = Assert.Single(r.Clicks);
+        Assert.InRange(c.y, 45, 55);
+    }
+
+    // ------------------------------------------------------------------ Eigene Menüs, Tempo je Bereich
+
+    [Fact]
+    public void Menus_follow_the_settings()
+    {
+        var s = T.Fast();
+        s.Menus.Main = new() { "keyboard", "volup", "gibt-es-nicht", "keyboard" };
+        s.Menus.More = new() { "scroll", "volup" };
+        s.Menus.Normalize();
+        Assert.Equal(new[] { "keyboard", "volup" }, s.Menus.Main);
+        Assert.Equal(new[] { "scroll", "setup" }, s.Menus.More);  // jeder Eintrag nur einmal; „Einrichten“ bleibt erreichbar
+
+        var r = Create(s);
+        Assert.Equal(new[] { "Klicken", "Schreiben", "🔊 Lauter", "Mehr …" }, r.D.RootItems().Select(i => i.Label));
+        r.HoldFor(100);                                           // Schreiben 50–150
+        Assert.Equal(1, r.Keyboard);
+        r.Sim.Wait(50);
+        r.HoldFor(200);                                           // Lauter 150–250: Loslassen nimmt einmal
+        Assert.Equal(new[] { SystemAction.VolumeUp }, r.Sys);
+        Assert.Equal(DesktopPhase.Idle, r.D.Phase);
+    }
+
+    [Fact]
+    public void Without_entries_under_more_the_main_menu_ends_earlier()
+    {
+        var s = T.Fast();
+        s.Menus.Main = new() { "scroll", "setup" };
+        s.Menus.More = new();
+        s.Menus.Normalize();
+        var r = Create(s);
+        Assert.Equal(new[] { "Klicken", "⇕ Scrollen", "⚙ Einrichten" }, r.D.RootItems().Select(i => i.Label));
+    }
+
+    [Fact]
+    public void Repeatable_entries_under_more_repeat_while_held_and_stay_marked()
+    {
+        var s = T.Fast();
+        s.Menus.More = new() { "volup", "setup" };
+        var r = Create(s);
+        r.HoldFor(600);                                           // Mehr …
+        Assert.Equal("🔊 Lauter", Lit(r));
+        r.Sim.Wait(30);
+        r.D.OnDown(r.Sim.At);
+        r.Sim.Wait(450);                                          // sofort, dann nach 200, 300, 400 ms
+        r.D.OnUp(r.Sim.At);
+        Assert.Equal(4, r.Sys.Count);
+        Assert.All(r.Sys, a => Assert.Equal(SystemAction.VolumeUp, a));
+        Assert.Equal("🔊 Lauter", Lit(r));                         // bleibt markiert: noch einmal drücken stellt weiter
+        r.Sim.Wait(30);
+        r.Press();
+        Assert.Equal(5, r.Sys.Count);
+    }
+
+    [Fact]
+    public void Each_area_has_its_own_tempo()
+    {
+        var s = T.Fast();
+        s.Tempo.MenuPercent = 50;                                 // Hauptauswahl: 50 ms je Feld (Feld 0 bleibt 50 ms)
+        s.Tempo.ListPercent = 200;                                // Listen: 200 ms je Feld
+        s.Tempo.ChoicePercent = 200;
+        var r = Create(s);
+        r.HoldFor(120);                                           // Scrollen 50–100 · Schreiben 100–150
+        Assert.Equal(1, r.Keyboard);
+
+        r.Sim.Wait(50);
+        r.HoldFor(320);                                           // … Doppelklick 200–250 · Rechtsklick 250–300 · Mehr 300–350
+        Assert.Equal("Ziehen", Lit(r));
+        r.Sim.Wait(150);
+        Assert.Equal("Ziehen", Lit(r));                           // bleibt 200 ms
+        r.Sim.Wait(100);
+        Assert.Equal("Fenster wechseln", Lit(r));
+        r.D.Reset();
+
+        ToSecondLine(r, 400, 200);
+        r.HoldFor(150);                                           // Linksklick bleibt 200 ms
+        Assert.Equal(ClickKind.Left, Assert.Single(r.Clicks).k);
     }
 
     [Fact]
@@ -1205,11 +1409,25 @@ public class SetupWizardTests
 {
     private static (SetupWizard w, Sim sim) Create(bool switchKnown, AppSettings? s = null)
     {
-        var w = new SetupWizard(s ?? new AppSettings(), switchKnown, TimeSpan.Zero, (_, _) => 2000);
+        var w = new SetupWizard(s ?? new AppSettings(), switchKnown, TimeSpan.Zero);
         return (w, new Sim(w.Tick));
     }
 
     private static string Id(SetupWizard w) => w.Options[w.Highlight].Id;
+
+    private static void Pick(SetupWizard w, Sim sim, string id)
+    {
+        int i = w.Options.ToList().FindIndex(o => o.Id == id);
+        Assert.True(i >= 0, $"Feld „{id}“ fehlt in: {string.Join(", ", w.Options.Select(o => o.Id))}");
+        w.Choose(i, sim.At);
+    }
+
+    /// <summary>In einer langen Liste blättern, bis das Feld zu sehen ist.</summary>
+    private static void PickPaged(SetupWizard w, Sim sim, string id)
+    {
+        for (int n = 0; n < 10 && w.Options.All(o => o.Id != id); n++) Pick(w, sim, "page");
+        Pick(w, sim, id);
+    }
 
     [Fact]
     public void Switch_is_learned_with_two_presses_of_the_same_switch()
@@ -1227,33 +1445,36 @@ public class SetupWizardTests
         sim.Wait(400);
         w.OnLearned(SwitchSourceKind.Keyboard, 0x42, "B", sim.At);     // dieselbe noch einmal: bestätigt
         Assert.Equal(SetupStep.Speed, w.Step);
+        Assert.Equal((2, 4), w.Progress);
         Assert.Equal(0x42, w.Settings.Switch.VirtualKey);
         Assert.Equal("B", w.Settings.Switch.DisplayName);
         Assert.DoesNotContain(w.Options, o => o.Id == "cancel");  // Ersteinrichtung: kein Abbrechen
     }
 
     [Fact]
-    public void Whole_setup_runs_with_presses_only()
+    public void First_setup_runs_with_presses_only()
     {
-        var (w, sim) = Create(switchKnown: true);
-        Assert.Equal(SetupStep.Speed, w.Step);
-        sim.Until(1000);
-        Assert.Equal("slow", Id(w));                              // Langsam 0–3,5 s
-        sim.Until(4000);
-        Assert.Equal("medium", Id(w));                            // Mittel 3,5–5,5 s
+        var (w, sim) = Create(switchKnown: false);
+        w.OnLearned(SwitchSourceKind.Keyboard, 0x41, "A", sim.At);
+        sim.Wait(400);
+        w.OnLearned(SwitchSourceKind.Keyboard, 0x41, "A", sim.At);     // Grundtempo ab 0,4 s
+        sim.Until(1400);
+        Assert.Equal("slow", Id(w));                              // Langsam 0,4–3,9 s
+        sim.Until(4400);
+        Assert.Equal("medium", Id(w));                            // Mittel 3,9–5,9 s
         w.OnPress(sim.At);
         Assert.Equal(SetupStep.Style, w.Step);
         Assert.Equal(1000, w.Settings.Timing.StepMs);
-        sim.Until(8000);                                          // Halten 4–7,5 s · Nur Tippen 7,5–9,5 s
+        sim.Until(8400);                                          // Halten 4,4–7,9 s · Nur Tippen 7,9–9,9 s
         Assert.Equal("tap", Id(w));
         w.OnPress(sim.At);
         Assert.Equal(SetupStep.Autostart, w.Step);
-        sim.Until(9000);
+        sim.Until(9400);
         Assert.Equal("yes", Id(w));
         w.OnPress(sim.At);
         Assert.Equal(SetupStep.Done, w.Step);
         Assert.Equal(SetupResult.Open, w.Result);
-        sim.Until(10000);
+        sim.Until(10400);
         Assert.Equal("go", Id(w));
         w.OnPress(sim.At);
         Assert.Equal(SetupResult.Finished, w.Result);
@@ -1263,83 +1484,238 @@ public class SetupWizardTests
     }
 
     [Fact]
-    public void Selection_keeps_circling_and_twitches_do_not_count()
+    public void First_setup_can_go_on_to_customizing()
     {
-        var (w, sim) = Create(switchKnown: true);
-        int n = w.Options.Count;                                  // Langsam · Mittel · Schnell · Messen · Anderer Taster · Abbrechen
-        Assert.Equal(6, n);
-        sim.Until(3500 + (n - 1) * 2000 + 500);                   // eine ganze Runde später: wieder vorn
-        Assert.Equal("slow", Id(w));
+        var (w, sim) = Create(switchKnown: false);
+        w.OnLearned(SwitchSourceKind.Keyboard, 0x41, "A", sim.At);
+        w.OnLearned(SwitchSourceKind.Keyboard, 0x41, "A", sim.At);
+        Pick(w, sim, "slow");
+        Pick(w, sim, "back");                                     // Bedienung → zurück zum Grundtempo
         Assert.Equal(SetupStep.Speed, w.Step);
-
-        w.OnPress(sim.At);                                        // Langsam
-        Assert.Equal(SetupStep.Style, w.Step);
-        sim.Wait(100);
-        w.OnPress(sim.At);                                        // Nachzucken direkt danach zählt nicht
-        Assert.Equal(SetupStep.Style, w.Step);
-        Assert.Equal(1600, w.Settings.Timing.StepMs);
-    }
-
-    [Fact]
-    public void Back_and_cancel_work_with_the_switch()
-    {
-        var (w, sim) = Create(switchKnown: true);
-        w.Choose(0, sim.At);                                      // Langsam → Bedienung
-        Assert.Equal(SetupStep.Style, w.Step);
-        w.Choose(w.Options.ToList().FindIndex(o => o.Id == "back"), sim.At);
-        Assert.Equal(SetupStep.Speed, w.Step);
-        w.Choose(w.Options.ToList().FindIndex(o => o.Id == "switch"), sim.At);
-        Assert.Equal(SetupStep.Switch, w.Step);                   // anderer Taster: neu einlernen
+        Pick(w, sim, "switch");                                   // anderer Taster: neu einlernen
+        Assert.Equal(SetupStep.Switch, w.Step);
         Assert.Null(w.CandidateName);
         w.OnLearned(SwitchSourceKind.Keyboard, 0x20, "Leertaste", sim.At);
         Assert.NotEqual("", w.SwitchWarning);                     // Leertaste wird überall abgefangen
         w.OnLearned(SwitchSourceKind.Keyboard, 0x20, "Leertaste", sim.At);
-        Assert.Equal(SetupStep.Speed, w.Step);
-        w.Choose(w.Options.ToList().FindIndex(o => o.Id == "cancel"), sim.At);
+        Pick(w, sim, "fast");
+        Pick(w, sim, "hold");
+        Pick(w, sim, "no");
+        Assert.Equal(SetupStep.Done, w.Step);
+        Pick(w, sim, "customize");
+        Assert.Equal(SetupStep.Hub, w.Step);
+        Assert.Equal((0, 0), w.Progress);
+        Assert.DoesNotContain(w.Options, o => o.Id == "cancel");
+        Pick(w, sim, "go");
+        Assert.Equal(SetupResult.Finished, w.Result);
+        Assert.Equal(650, w.Settings.Timing.StepMs);
+    }
+
+    [Fact]
+    public void Opened_with_the_switch_it_starts_in_the_overview()
+    {
+        var (w, sim) = Create(switchKnown: true);
+        Assert.Equal(SetupStep.Hub, w.Step);
+        int n = w.Options.Count;                                  // Tempo · Menüs · Bedienung · Klicken · Autostart · Taster · Fertig · Abbrechen
+        Assert.Equal(8, n);
+        sim.Until(3500 + (n - 1) * 2000 + 500);                   // eine ganze Runde später: wieder vorn
+        Assert.Equal("tempo", Id(w));
+
+        w.OnPress(sim.At);
+        Assert.Equal(SetupStep.Tempo, w.Step);
+        sim.Wait(100);
+        w.OnPress(sim.At);                                        // Nachzucken direkt danach zählt nicht
+        Assert.Equal(SetupStep.Tempo, w.Step);
+
+        Pick(w, sim, "back");
+        Pick(w, sim, "style");
+        Pick(w, sim, "tap");
+        Assert.Equal(SetupStep.Hub, w.Step);                      // zurück in die Übersicht
+        Assert.Equal(InteractionStyle.Tap, w.Settings.Timing.Style);
+        Pick(w, sim, "autostart");
+        Pick(w, sim, "yes");
+        Assert.Equal(SetupStep.Hub, w.Step);
+        Pick(w, sim, "cancel");
         Assert.Equal(SetupResult.Cancelled, w.Result);
     }
 
     [Fact]
-    public void Measuring_the_tempo_works_with_the_switch_alone()
+    public void Tempo_is_set_per_area_with_faster_and_slower()
     {
         var (w, sim) = Create(switchKnown: true);
-        w.Choose(w.Options.ToList().FindIndex(o => o.Id == "measure"), sim.At);
-        Assert.Equal(SetupStep.Measure, w.Step);
+        Pick(w, sim, "tempo");
+        Assert.Contains(w.Options, o => o.Id == "page");          // mehr Bereiche als auf eine Seite passen
+        Assert.Contains(w.Options, o => o.Id == "back");          // „Zurück“ steht auf jeder Seite
+        Pick(w, sim, "menu");
+        Assert.Equal(SetupStep.TempoTune, w.Step);
+        Assert.Equal("menu", w.TuneArea!.Id);
+        Assert.Contains("1,0 s", w.Title);
+
+        sim.Wait(4000);                                           // Passt so 0–3,5 s · Schneller 3,5–5,5 s
+        Assert.Equal("faster", Id(w));
+        w.OnPress(sim.At);
+        Assert.Equal(90, w.Settings.Tempo.MenuPercent);
+        Assert.Equal("faster", Id(w));                            // die Markierung bleibt: gleich noch einmal drücken
         sim.Wait(1000);
-        w.OnPress(sim.At);                                        // zu früh: zählt nicht, es geht von vorn los
-        Assert.True(w.TooEarly);
-        Assert.Equal(0, w.TrialsDone);
-        for (int i = 0; i < Calibration.Trials; i++)
-        {
-            sim.Wait(2000);                                       // das Feld wird grün
-            Assert.True(w.Green);
-            sim.Wait(400);                                        // 400 ms Reaktionszeit
-            w.OnPress(sim.At);
-        }
-        Assert.Equal(SetupStep.MeasureResult, w.Step);
-        Assert.Contains("400", w.Title);
-        Assert.Equal("apply", w.Options[0].Id);
-        w.Choose(0, sim.At);
-        Assert.Equal(SetupStep.Style, w.Step);
-        Assert.Equal(1250, w.Settings.Timing.StepMs);             // 400 × 2,2 + 350, auf 50 gerundet
-        Assert.Equal(8, w.Settings.Mouse.SweepSeconds);
+        w.OnPress(sim.At);
+        Assert.Equal(80, w.Settings.Tempo.MenuPercent);
+        Assert.Contains("0,8 s", w.Title);
+        Assert.Equal(800, w.TuneArea!.StepMs(w.Settings));
+        Pick(w, sim, "ok");
+        Assert.Equal(SetupStep.Tempo, w.Step);
+
+        PickPaged(w, sim, "char");
+        Pick(w, sim, "slower");
+        Assert.Equal(75, w.Settings.Keyboard.CharStepPercent);
+        Pick(w, sim, "ok");
+        PickPaged(w, sim, "lines");
+        Pick(w, sim, "faster");
+        Assert.Equal(6, w.Settings.Mouse.SweepSeconds);
+        Pick(w, sim, "ok");
+
+        PickPaged(w, sim, "base");                                // das Grundtempo gilt für alles – die Bereiche bleiben
+        Pick(w, sim, "slow");
+        Assert.Equal(SetupStep.Tempo, w.Step);
+        Assert.Equal(1600, w.Settings.Timing.StepMs);
+        Assert.Equal(80, w.Settings.Tempo.MenuPercent);
     }
 
     [Fact]
-    public void Calibration_suggests_slower_values_for_slower_reactions()
+    public void Tempo_stops_at_its_limits()
     {
-        var quick = Calibration.Suggest(new AppSettings(), new double[] { 250, 260, 270, 280, 290, 300 }, 0);
-        var slow = Calibration.Suggest(new AppSettings(), new double[] { 900, 950, 1000, 1050, 1100, 1500 }, 3);
-        Assert.Equal(275, quick.MedianMs);
-        Assert.True(slow.Settings.Timing.StepMs > quick.Settings.Timing.StepMs);
-        Assert.True(slow.Settings.Timing.TapMaxMs > quick.Settings.Timing.TapMaxMs);
-        Assert.True(slow.Settings.Mouse.SweepSeconds > quick.Settings.Mouse.SweepSeconds);
-        Assert.Equal(300, slow.Settings.Timing.IgnoreRepeatMs);   // mehrere Frühstarts: längere Wiederholsperre
+        var s = new AppSettings();
+        s.Tempo.ListPercent = TempoSettings.Min;
+        var (w, sim) = Create(switchKnown: true, s);
+        Pick(w, sim, "tempo");
+        Pick(w, sim, "list");
+        Pick(w, sim, "faster");
+        Assert.Equal(TempoSettings.Min, w.Settings.Tempo.ListPercent);
+        Assert.Equal(SetupStep.TempoTune, w.Step);
+    }
+
+    [Fact]
+    public void Menu_entries_can_be_moved_removed_and_added()
+    {
+        var (w, sim) = Create(switchKnown: true);
+        Pick(w, sim, "menus");
+        Pick(w, sim, "main");
+        Assert.Equal(SetupStep.MenuEdit, w.Step);
+        Pick(w, sim, "e:back");
+        Assert.Equal(SetupStep.MenuItem, w.Step);
+        Assert.Contains("【← Seite zurück】", w.Text);
+        Pick(w, sim, "up");
+        Assert.Equal(new[] { "scroll", "back", "keyboard", "double", "right" }, w.Settings.Menus.Main);
+        Assert.Equal("up", Id(w));                                // bleibt auf „Nach vorn“
+        Pick(w, sim, "up");
+        Assert.Equal("back", w.Settings.Menus.Main[0]);
+        Assert.DoesNotContain(w.Options, o => o.Id == "up");      // ganz vorn (nach dem festen „Klicken“)
+        Pick(w, sim, "back");
+
+        Pick(w, sim, "e:double");
+        Pick(w, sim, "remove");
+        Assert.Equal(SetupStep.MenuEdit, w.Step);
+        Assert.DoesNotContain("double", w.Settings.Menus.Main);
+
+        Pick(w, sim, "add");
+        Assert.Equal(SetupStep.MenuAdd, w.Step);
+        Assert.Contains(w.Options, o => o.Id == "page");
+        PickPaged(w, sim, "a:volup");
+        Assert.Equal("volup", w.Settings.Menus.Main[^1]);
+        Pick(w, sim, "add");
+        PickPaged(w, sim, "a:drag");                              // steht unter „Mehr …“ – zieht um
+        Assert.Contains("drag", w.Settings.Menus.Main);
+        Assert.DoesNotContain("drag", w.Settings.Menus.More);
+    }
+
+    [Fact]
+    public void Setup_entry_can_move_but_never_disappears()
+    {
+        var (w, sim) = Create(switchKnown: true);
+        Pick(w, sim, "menus");
+        Pick(w, sim, "more");
+        PickPaged(w, sim, "e:setup");
+        Assert.DoesNotContain(w.Options, o => o.Id == "remove");
+        Pick(w, sim, "move");
+        Assert.Contains("setup", w.Settings.Menus.Main);
+        Assert.DoesNotContain("setup", w.Settings.Menus.More);
+
+        Pick(w, sim, "back");
+        Pick(w, sim, "choice");                                   // Klick-Auswahl: eigene Einträge
+        Pick(w, sim, "e:hover");
+        Pick(w, sim, "remove");
+        Pick(w, sim, "add");
+        Pick(w, sim, "a:middle");
+        Assert.Equal(new[] { "right", "double", "drag", "middle" }, w.Settings.Menus.Choice);
+
+        Pick(w, sim, "back");
+        Pick(w, sim, "reset");
+        Assert.Equal(MenuCatalog.DefaultMain, w.Settings.Menus.Main);
+        Assert.Equal(MenuCatalog.DefaultChoice, w.Settings.Menus.Choice);
+    }
+
+    [Fact]
+    public void Click_extras_toggle_with_one_press()
+    {
+        var (w, sim) = Create(switchKnown: true);
+        Pick(w, sim, "extras");
+        Pick(w, sim, "hover");
+        Assert.False(w.Settings.Mouse.HoverFollow);
+        Assert.Equal("hover", Id(w));
+        Assert.Contains("aus", w.Options[w.Highlight].Title);
+        Pick(w, sim, "hover");
+        Assert.True(w.Settings.Mouse.HoverFollow);
+        Pick(w, sim, "choice");
+        Assert.False(w.Settings.Mouse.ClickChoice);
     }
 }
 
 public class SettingsTests
 {
+    [Fact]
+    public void Older_files_get_default_menus_and_tempo()
+    {
+        var s = LoadJson("""{ "SchemaVersion": 2, "Timing": { "StepMs": 800 } }""");
+        Assert.Equal(MenuCatalog.DefaultMain, s.Menus.Main);
+        Assert.Equal(MenuCatalog.DefaultMore, s.Menus.More);
+        Assert.Equal(MenuCatalog.DefaultChoice, s.Menus.Choice);
+        Assert.Equal(100, s.Tempo.MenuPercent);
+        Assert.True(s.Mouse.ClickChoice);
+        Assert.True(s.Mouse.HoverFollow);
+    }
+
+    [Fact]
+    public void Menus_and_tempo_survive_saving_and_stay_within_limits()
+    {
+        var s = LoadJson("""
+            { "SchemaVersion": 2,
+              "Tempo": { "MenuPercent": 5, "ListPercent": 900 },
+              "Menus": { "Main": ["volup", "scroll", "quatsch"], "More": [], "Choice": ["hover", "hover", "left"] } }
+            """);
+        Assert.Equal(TempoSettings.Min, s.Tempo.MenuPercent);
+        Assert.Equal(TempoSettings.Max, s.Tempo.ListPercent);
+        Assert.Equal(new[] { "volup", "scroll" }, s.Menus.Main);
+        Assert.Equal(new[] { "setup" }, s.Menus.More);           // ohne „Einrichten“ ginge nichts mehr zurück
+        Assert.Equal(new[] { "hover" }, s.Menus.Choice);
+        var copy = s.Clone();
+        Assert.Equal(s.Menus.Main, copy.Menus.Main);
+        Assert.Equal(s.Menus.Choice, copy.Menus.Choice);
+    }
+
+    [Fact]
+    public void Every_catalog_entry_builds_a_menu_field()
+    {
+        var s = new AppSettings();
+        s.Menus.Main = MenuCatalog.Actions.Take(MenuSettings.MaxMain).Select(e => e.Id).ToList();
+        s.Menus.More = MenuCatalog.Actions.Skip(MenuSettings.MaxMain).Take(MenuSettings.MaxMore).Select(e => e.Id).ToList();
+        s.Menus.Choice = MenuCatalog.Clicks.Select(e => e.Id).ToList();
+        s.Normalize();
+        var d = new DesktopController(s);
+        Assert.Equal(1 + s.Menus.Main.Count + 1, d.RootItems().Count);
+        Assert.Equal(1 + s.Menus.Choice.Count, d.ChoiceItems().Count);
+        Assert.Equal(MenuCatalog.Actions.Count, MenuCatalog.Actions.Select(e => e.Id).Distinct().Count());
+        Assert.All(MenuCatalog.Actions.Concat(MenuCatalog.Clicks), e => Assert.False(string.IsNullOrWhiteSpace(e.Description)));
+    }
+
     private static AppSettings LoadJson(string json)
     {
         var path = Path.Combine(Path.GetTempPath(), "mousescan-test-" + Guid.NewGuid().ToString("N") + ".json");

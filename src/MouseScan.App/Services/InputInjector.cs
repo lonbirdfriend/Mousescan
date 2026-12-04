@@ -56,6 +56,10 @@ internal static class InputInjector
                 inputs.Add(Mouse(Native.MOUSEEVENTF_RIGHTDOWN));
                 inputs.Add(Mouse(Native.MOUSEEVENTF_RIGHTUP));
                 break;
+            case ClickKind.Middle:
+                inputs.Add(Mouse(Native.MOUSEEVENTF_MIDDLEDOWN));
+                inputs.Add(Mouse(Native.MOUSEEVENTF_MIDDLEUP));
+                break;
             case ClickKind.Double:
                 for (int i = 0; i < 2; i++)
                 {
@@ -110,6 +114,23 @@ internal static class InputInjector
             case SystemAction.Back: AddChord(l, 0x12, 0x25, ext: true); break;          // Alt+←
             case SystemAction.Escape: AddVk(l, 0x1B); break;
             case SystemAction.CloseWindow: AddChord(l, 0x12, 0x73); break;              // Alt+F4
+            case SystemAction.Forward: AddChord(l, 0x12, 0x27, ext: true); break;       // Alt+→
+            case SystemAction.Reload: AddVk(l, 0x74); break;                            // F5
+            case SystemAction.NewTab: AddChord(l, 0x11, 0x54); break;                   // Strg+T
+            case SystemAction.NextTab: AddChord(l, 0x11, 0x09); break;                  // Strg+Tab
+            case SystemAction.CloseTab: AddChord(l, 0x11, 0x57); break;                 // Strg+W
+            case SystemAction.Fullscreen: AddVk(l, 0x7A); break;                        // F11
+            case SystemAction.PlayPause: AddVk(l, 0xB3, ext: true); break;              // Medientaste
+            case SystemAction.VolumeUp: AddVk(l, 0xAF, ext: true); break;
+            case SystemAction.VolumeDown: AddVk(l, 0xAE, ext: true); break;
+            case SystemAction.Mute: AddVk(l, 0xAD, ext: true); break;
+            case SystemAction.ZoomIn: AddChord(l, 0x11, 0x6B); break;                   // Strg+Plus (Ziffernblock – unabhängig vom Tastaturlayout)
+            case SystemAction.ZoomOut: AddChord(l, 0x11, 0x6D); break;                  // Strg+Minus
+            case SystemAction.Enter: AddVk(l, 0x0D); break;
+            case SystemAction.Tab: AddVk(l, 0x09); break;
+            case SystemAction.Copy: AddChord(l, 0x11, 0x43); break;                     // Strg+C
+            case SystemAction.Paste: AddChord(l, 0x11, 0x56); break;                    // Strg+V
+            case SystemAction.ShowDesktop: AddChord(l, 0x5B, 0x44, modExt: true); break; // Win+D
         }
         Send(l);
     }
@@ -122,7 +143,15 @@ internal static class InputInjector
         Send(l);
     }
 
-    public static void MoveTo(int x, int y) => Native.SetCursorPos(x, y);
+    /// <summary>
+    /// Den Mauszeiger setzen, ohne zu klicken (Hover). Die zusätzliche Null-Bewegung sorgt dafür, dass das Fenster
+    /// darunter eine echte Mausbewegung sieht – erst dann zeigen Webseiten Vorschau, Menüs oder Bedienleisten.
+    /// </summary>
+    public static void MoveTo(int x, int y)
+    {
+        Native.SetCursorPos(x, y);
+        Send(new List<Native.INPUT> { Mouse(Native.MOUSEEVENTF_MOVE) });
+    }
 
     // ---------------------------------------------------------------- Hilfen
 
@@ -184,4 +213,3 @@ internal static class InputInjector
         },
     };
 }
-

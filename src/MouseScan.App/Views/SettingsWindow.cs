@@ -6,6 +6,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using MouseScan.App.Services;
 using MouseScan.Core.Keyboard;
+using MouseScan.Core.Mouse;
 using MouseScan.Core.Scanning;
 using MouseScan.Core.Settings;
 using MouseScan.Core.Setup;
@@ -20,6 +21,7 @@ internal sealed class SettingsWindow : Window
     private readonly IReadOnlyList<KeyboardLayout> _layouts;
     private readonly Action<AppSettings> _apply;
     private readonly List<Action> _refresh = new();
+    private readonly List<Action> _tempoRefresh = new();
     private readonly Ellipse _lamp = new() { Width = 26, Height = 26, Fill = Ui.LampOff, Stroke = Brushes.Gray };
     private readonly DispatcherTimer _lampTimer;
     private TextBlock _switchName = null!;
@@ -44,6 +46,7 @@ internal sealed class SettingsWindow : Window
         tabs.Items.Add(Tab("Bedienung & Tempo", BuildTiming()));
         tabs.Items.Add(Tab("Tastatur", BuildKeyboard()));
         tabs.Items.Add(Tab("Klicken", BuildMouse()));
+        tabs.Items.Add(Tab("Menüs", BuildMenus()));
         tabs.Items.Add(Tab("Rückmeldung", BuildFeedback()));
         tabs.Items.Add(Tab("Allgemein & Updates", BuildGeneral()));
         tabs.Items.Add(Tab("Hilfe", BuildHelp()));
@@ -54,6 +57,7 @@ internal sealed class SettingsWindow : Window
             if (MessageBox.Show(this, "Alle Einstellungen außer dem Taster auf Standard zurücksetzen?", "Mouse Scan", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
             var d = new AppSettings();
             _s.Timing = d.Timing; _s.Keyboard = d.Keyboard; _s.Mouse = d.Mouse; _s.Feedback = d.Feedback;
+            _s.Tempo = d.Tempo; _s.Menus = d.Menus;
             Refresh();
         });
         reset.Margin = new Thickness(0, 0, 40, 0);
@@ -87,6 +91,8 @@ internal sealed class SettingsWindow : Window
     }
 
     private void Refresh() { foreach (var r in _refresh) r(); }
+    /// <summary>Das Grundtempo hat sich geändert: Die Millisekunden an den Bereichen neu anzeigen.</summary>
+    private void RefreshTempo() { foreach (var r in _tempoRefresh) r(); }
 
     // ---------------------------------------------------------------- Tabs
 
@@ -160,19 +166,12 @@ internal sealed class SettingsWindow : Window
 
     private UIElement BuildTiming()
     {
-        var p = Page("Bedienung & Tempo", "Lieber zu langsam beginnen und schrittweise schneller werden. Ein guter Startwert ist „Mittel“.");
+        var p = Page("Bedienung & Tempo", "Lieber zu langsam beginnen und schrittweise schneller werden. Ein guter Startwert ist „Mittel“. "
+            + "Mit dem Taster geht das auch: „Mehr …“ → „Einrichten“ → „Tempo“ – dort läuft zu jedem Bereich eine Vorschau.");
         var presets = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
         presets.Children.Add(Btn("Langsam", () => { SpeedPresets.Apply(_s, SpeedPresets.Slow); Refresh(); }));
         presets.Children.Add(Btn("Mittel", () => { SpeedPresets.Apply(_s, SpeedPresets.Medium); Refresh(); }));
         presets.Children.Add(Btn("Schnell", () => { SpeedPresets.Apply(_s, SpeedPresets.Fast); Refresh(); }));
-        var measure = Btn("⏱ Tempo messen (Reaktionstest) …", () =>
-        {
-            _hub.ApplySettings(_s);   // eben eingelernten Taster für den Test aktivieren
-            var cw = new CalibrationWindow(_s, _hub, r => { _s.Timing = r.Timing; _s.Mouse = r.Mouse; Refresh(); }) { Owner = this };
-            cw.ShowDialog();
-        });
-        measure.Margin = new Thickness(24, 0, 0, 0);
-        presets.Children.Add(measure);
         p.Children.Add(presets);
 
         Combo(p, "Bedienung", new[]
@@ -180,9 +179,22 @@ internal sealed class SettingsWindow : Window
             (InteractionStyle.Wortampel, "Halten & Loslassen – halten lässt laufen, loslassen nimmt (empfohlen)"),
             (InteractionStyle.Tap, "Nur Tippen – läuft von selbst, drücken nimmt"),
         }, () => _s.Timing.Style, v => _s.Timing.Style = v);
-        Slider(p, "Scan-Takt", "So lange bleibt jedes Feld markiert.", 300, 4000, 50, () => _s.Timing.StepMs, v => _s.Timing.StepMs = (int)v, Ms);
+        Slider(p, "Grundtempo (Scan-Takt)", "So lange bleibt jedes Feld markiert. Gilt für alles – die Bereiche unten lassen sich davon ausgehend einzeln stellen.", 300, 4000, 50, () => _s.Timing.StepMs, v => { _s.Timing.StepMs = (int)v; RefreshTempo(); }, Ms);
         Slider(p, "Kurz tippen", "Halten & Loslassen: Wer den Taster innerhalb dieser Zeit wieder loslässt, wählt das erste Feld (Klicken bzw. Befehle).", 200, 1500, 25, () => _s.Timing.TapMaxMs, v => _s.Timing.TapMaxMs = (int)v, Ms);
         Slider(p, "Ausblenden: so lange weiter halten", "Halten & Loslassen: Taster halten, bis die Markierung auf ✕ steht, und dann noch so lange weiter – Mouse Scan blendet sich aus. Nur Tippen: aus dem Ruhezustand so lange halten. Der nächste Druck blendet wieder ein. 0 = aus (dann nur über „Mehr …“).", 0, 10000, 500, () => _s.Timing.HideHoldMs, v => _s.Timing.HideHoldMs = (int)v, v => v == 0 ? "aus" : $"{v / 1000:0.#} s");
+
+        p.Children.Add(Header("Tempo je Bereich"));
+        p.Children.Add(Small("Wie lange ein Feld markiert bleibt, in Prozent des Grundtempos: 100 % = Grundtempo, kleiner = schneller. Was oft benutzt wird und vertraut ist, darf schneller laufen."));
+        foreach (var area in TempoArea.All)
+        {
+            if (area.IsLines) continue;
+            var a = area;
+            int at = _refresh.Count;
+            Slider(p, a.Title, a.About, TempoSettings.Min, TempoSettings.Max, 5, () => a.Percent(_s), v => a.SetPercent(_s, (int)v),
+                v => $"{v:0} %  ({_s.Timing.StepMs * v / 100:0} ms)");
+            _tempoRefresh.Add(_refresh[at]);
+        }
+        Slider(p, "Linien", "Sekunden für einmal über den ganzen Bildschirm (Linien-Scan beim Klicken).", 2, 30, 0.5, () => _s.Mouse.SweepSeconds, v => _s.Mouse.SweepSeconds = v, v => $"{v:0.0} s");
 
         var adv = new StackPanel { Margin = new Thickness(4, 4, 0, 0) };
         p.Children.Add(new Expander { Header = "Feineinstellungen (selten nötig)", Content = adv, Margin = new Thickness(0, 18, 0, 0), FontWeight = FontWeights.SemiBold });
@@ -203,8 +215,7 @@ internal sealed class SettingsWindow : Window
         var p = Page("Wortampel-Tastatur", null);
         Combo(p, "Layout", _layouts.Select(l => (l.Id, l.Name)).ToArray(), () => _s.Keyboard.LayoutId, v => _s.Keyboard.LayoutId = v);
         p.Children.Add(Small($"Eigene Layouts als JSON in {AppPaths.LayoutsDir} ablegen (Vorlage: README)."));
-        Slider(p, "Tempo der Buchstaben", "So lange bleibt ein einzelner Buchstabe einer Taste markiert – in Prozent des Scan-Takts. Kleiner = schneller. Zeilen und Tasten laufen weiter im normalen Takt.",
-            30, 100, 5, () => _s.Keyboard.CharStepPercent, v => _s.Keyboard.CharStepPercent = (int)v, v => $"{v:0} %  ({_s.Timing.StepMs * v / 100:0} ms)");
+        p.Children.Add(Small("Das Tempo von Zeilen, Tasten und Buchstaben steht unter „Bedienung & Tempo“."));
         Check(p, "Wortvorhersage", "Zeigt passende Wörter als blaue Zeile unter den Farben. Lernt die eigenen Wörter mit (nur lokal).",
             () => _s.Keyboard.WordPrediction, v => _s.Keyboard.WordPrediction = v);
         Slider(p, "Anzahl Vorschläge", null, 1, 6, 1, () => _s.Keyboard.MaxSuggestions, v => _s.Keyboard.MaxSuggestions = (int)v, v => $"{v:0}");
@@ -226,8 +237,11 @@ internal sealed class SettingsWindow : Window
 
     private UIElement BuildMouse()
     {
-        var p = Page("Klicken & Scrollen", "Eine senkrechte Linie läuft über den Bildschirm – Drücken hält sie genau dort an. Dann läuft eine waagerechte Linie – Drücken klickt. War die Linie schon zu weit: gedrückt halten, dann läuft sie langsam zurück.");
-        Slider(p, "Durchlaufzeit", "Sekunden für einmal über den ganzen Bildschirm.", 2, 30, 0.5, () => _s.Mouse.SweepSeconds, v => _s.Mouse.SweepSeconds = v, v => $"{v:0.0} s");
+        var p = Page("Klicken & Scrollen", "Eine senkrechte Linie läuft über den Bildschirm – Drücken hält sie genau dort an. Dann läuft eine waagerechte Linie – Drücken klickt. War die erste Linie schon zu weit: gedrückt halten, dann läuft sie langsam zurück. (Das Tempo der Linien steht unter „Bedienung & Tempo“.)");
+        Check(p, "Klick-Auswahl beim Halten", "Halten & Loslassen: An der zweiten Linie kurz drücken klickt links. Wer gedrückt hält, wählt im selben Moment: Linksklick · Rechtsklick · Doppelklick · Ziehen … laufen, Loslassen nimmt, was leuchtet. Die Einträge stehen unter „Menüs“. Aus: Halten lässt stattdessen auch die zweite Linie langsam zurücklaufen.",
+            () => _s.Mouse.ClickChoice, v => _s.Mouse.ClickChoice = v);
+        Check(p, "Mauszeiger folgt der Linie (Hover)", "Der Mauszeiger läuft mit der zweiten Linie mit. Webseiten und Programme zeigen dann, was unter ihm liegt – Vorschaubilder, aufklappende Menüs, die Bedienleiste eines Videos.",
+            () => _s.Mouse.HoverFollow, v => _s.Mouse.HoverFollow = v);
         Check(p, "Ziel-Magnet", "Knöpfe, Links und Eingabefelder knapp neben dem gewählten Punkt werden umrahmt und sicher getroffen.", () => _s.Mouse.TargetMagnet, v => _s.Mouse.TargetMagnet = v);
         Slider(p, "Scroll-Schritt", "So weit bewegt ein Schritt im Scroll-Modus die Seite (4 ≈ eine halbe Bildschirmseite).", 1, 12, 1, () => _s.Mouse.ScrollNotches, v => _s.Mouse.ScrollNotches = (int)v, v => $"{v:0}");
         Slider(p, "Linienstärke", null, 2, 16, 1, () => _s.Mouse.LineThickness, v => _s.Mouse.LineThickness = (int)v, v => $"{v:0} px");
@@ -237,6 +251,92 @@ internal sealed class SettingsWindow : Window
         Slider(adv, "Umkreis des Ziel-Magneten", null, 0, 60, 2, () => _s.Mouse.MagnetRadiusPx, v => _s.Mouse.MagnetRadiusPx = (int)v, v => $"{v:0} px");
         Slider(adv, "Tempo beim Zurücklaufen", "Wie schnell die stehende Linie zurückläuft, solange gehalten wird – relativ zur normalen Geschwindigkeit.", 0.05, 1, 0.05, () => _s.Mouse.FineSpeedFactor, v => _s.Mouse.FineSpeedFactor = v, v => $"{v * 100:0} %");
         return Scroll(p);
+    }
+
+    // ---------------------------------------------------------------- Menüs
+
+    private UIElement BuildMenus()
+    {
+        var p = Page("Menüs anpassen", "Reihenfolge ändern, Einträge herausnehmen oder neue aufnehmen – so wird Mouse Scan zum eigenen Werkzeug. "
+            + "Mit dem Taster geht das auch: „Mehr …“ → „Einrichten“ → „Menüs“.");
+        MenuEditor(p, "Hauptauswahl", "Läuft, solange der Taster gehalten wird. Fest: „Klicken“ vorn (kurz tippen), „Mehr …“ am Ende. Was oft gebraucht wird, gehört nach vorn.",
+            () => _s.Menus.Main, () => _s.Menus.More, MenuCatalog.Actions, MenuSettings.MaxMain);
+        MenuEditor(p, "Mehr …", "Läuft von selbst – Platz für alles, was seltener gebraucht wird.",
+            () => _s.Menus.More, () => _s.Menus.Main, MenuCatalog.Actions, MenuSettings.MaxMore);
+        MenuEditor(p, "Klick-Auswahl", "Läuft, wenn der Taster an der zweiten Linie gehalten wird. Fest: „Linksklick“ vorn.",
+            () => _s.Menus.Choice, null, MenuCatalog.Clicks, MenuSettings.MaxChoice);
+        var reset = Btn("Menüs auf Standard zurücksetzen", () => { _s.Menus = new MenuSettings(); Refresh(); });
+        reset.HorizontalAlignment = HorizontalAlignment.Left;
+        reset.Margin = new Thickness(0, 18, 0, 0);
+        p.Children.Add(reset);
+        return Scroll(p);
+    }
+
+    /// <summary>Ein Menü: Liste der Einträge mit ▲ ▼ Herausnehmen, darunter die Auswahl zum Hinzufügen (mit Beschreibung).</summary>
+    /// <param name="other">Das Menü, aus dem ein Eintrag beim Hinzufügen umzieht (jeder Eintrag steht nur an einer Stelle).</param>
+    private void MenuEditor(Panel p, string title, string hint, Func<List<string>> list, Func<List<string>>? other,
+        IReadOnlyList<MenuEntry> catalog, int max)
+    {
+        p.Children.Add(Header(title));
+        p.Children.Add(Small(hint));
+        var box = new ListBox { Height = 150, DisplayMemberPath = "Text" };
+        var add = new ComboBox { MinWidth = 420, DisplayMemberPath = "Text" };
+
+        void Sync(string? select = null)
+        {
+            box.Items.Clear();
+            foreach (var id in list())
+                if (catalog.FirstOrDefault(e => e.Id == id) is { } e)
+                    box.Items.Add(new ComboEntry<string>(id, $"{e.Label}  –  {e.Description}"));
+            foreach (ComboEntry<string> it in box.Items)
+                if (it.Value == select) box.SelectedItem = it;
+            add.Items.Clear();
+            foreach (var e in catalog)
+                if (!list().Contains(e.Id))
+                    add.Items.Add(new ComboEntry<string>(e.Id, $"{e.Label}  –  {e.Description}"));
+            if (add.Items.Count > 0) add.SelectedIndex = 0;
+        }
+        void Changed(string? select)
+        {
+            _s.Menus.Normalize();
+            Refresh();                       // die anderen Menüs zeigen den Umzug sofort
+            Sync(select);
+        }
+        void Move(int by)
+        {
+            if (box.SelectedItem is not ComboEntry<string> sel) return;
+            var l = list();
+            int at = l.IndexOf(sel.Value), to = at + by;
+            if (at < 0 || to < 0 || to >= l.Count) return;
+            (l[at], l[to]) = (l[to], l[at]);
+            Changed(sel.Value);
+        }
+        _refresh.Add(() => Sync((box.SelectedItem as ComboEntry<string>)?.Value));
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+        buttons.Children.Add(Btn("▲ Nach vorn", () => Move(-1)));
+        buttons.Children.Add(Btn("▼ Nach hinten", () => Move(1)));
+        buttons.Children.Add(Btn("Herausnehmen", () =>
+        {
+            if (box.SelectedItem is not ComboEntry<string> sel) return;
+            list().Remove(sel.Value);
+            Changed(null);
+        }));
+        var addRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+        addRow.Children.Add(add);
+        var addBtn = Btn("＋ Hinzufügen", () =>
+        {
+            if (add.SelectedItem is not ComboEntry<string> sel || list().Count >= max) return;
+            other?.Invoke().Remove(sel.Value);
+            list().Add(sel.Value);
+            Changed(sel.Value);
+        });
+        addBtn.Margin = new Thickness(8, 0, 0, 0);
+        addRow.Children.Add(addBtn);
+
+        p.Children.Add(box);
+        p.Children.Add(buttons);
+        p.Children.Add(addRow);
     }
 
     private UIElement BuildFeedback()
@@ -399,6 +499,21 @@ internal static class HelpText
         string click = hold
             ? "• Kurz tippen: eine senkrechte Linie läuft nach rechts. Drücken hält sie an.\n"
             : "• Drücken – „Klicken“ leuchtet zuerst – noch einmal drücken: eine senkrechte Linie läuft nach rechts. Drücken hält sie an.\n";
+        static string Join(IEnumerable<string> ids, IReadOnlyList<MenuEntry> catalog) =>
+            string.Join(" · ", ids.Select(id => catalog.FirstOrDefault(e => e.Id == id)?.Label).Where(l => l != null));
+        string main = Join(s.Menus.Main, MenuCatalog.Actions), more = Join(s.Menus.More, MenuCatalog.Actions);
+        string choice = hold && s.Mouse.ClickChoice
+            ? "• Klick-Auswahl: An der zweiten Linie kurz drücken = Linksklick. Gedrückt halten: Linksklick · " + Join(s.Menus.Choice, MenuCatalog.Clicks) + "\n" +
+              "  laufen – Loslassen nimmt, was leuchtet (es steht auch direkt am Ziel). Auf ✕ loslassen: es wird nicht geklickt.\n"
+            : "";
+        string back = hold && s.Mouse.ClickChoice
+            ? "• Die Linie bleibt genau dort stehen, wo sie beim Drücken ist. Erste Linie schon zu weit? Gedrückt halten – sie läuft\n" +
+              $"  langsam zurück, Loslassen übernimmt. Sehr lange halten ({S(t.CancelHoldMs)}) bricht ab."
+            : "• Die Linie bleibt genau dort stehen, wo sie beim Drücken ist. Schon zu weit? Gedrückt halten – sie läuft langsam\n" +
+              $"  zurück, Loslassen übernimmt. Sehr lange halten ({S(t.CancelHoldMs)}) bricht ab.";
+        string hover = s.Mouse.HoverFollow
+            ? "• Der Mauszeiger läuft mit der zweiten Linie mit: Webseiten zeigen, was unter ihm liegt (Vorschau, Menüs, Bedienleiste von Videos).\n"
+            : "";
         string write = hold
             ? "• Halten: Befehle (kurz) · Wörter ✎ · Grün ● · Gelb ▲ · Rot ■ · Grün ◆ laufen. Loslassen nimmt die Zeile.\n" +
               "• Die Tasten der Zeile laufen von selbst. Drücken nimmt die Taste – gedrückt halten: die Buchstaben laufen (etwas schneller). Loslassen schreibt.\n" +
@@ -422,11 +537,10 @@ Der blaue Balken am markierten Feld zeigt, wann es weiterspringt. Die Lampe leuc
 
 KLICKEN
 {click}  Dann läuft eine waagerechte Linie nach unten. Drücken klickt an der Kreuzung.
-• Die Linie bleibt genau dort stehen, wo sie beim Drücken ist. Schon zu weit? Gedrückt halten – sie läuft langsam
-  zurück, Loslassen übernimmt. Sehr lange halten ({S(t.CancelHoldMs)}) bricht ab.
-• Liegt der Punkt auf oder knapp neben einem Knopf, Link oder Feld, wird es grün umrahmt und sicher getroffen.
-• Menü: Klicken · Scrollen · Schreiben · Seite zurück · Doppelklick · Rechtsklick · Mehr …
-  (Mehr: Ziehen, Fenster wechseln, Programme, Esc, Fenster schließen, Ausblenden, Einrichten).
+{choice}{back}
+{hover}• Liegt der Punkt auf oder knapp neben einem Knopf, Link oder Feld, wird es grün umrahmt und sicher getroffen.
+• Menü: Klicken · {main} · Mehr …
+  (Mehr: {more}).
 • Alles unter „Mehr …“ läuft von selbst – auch die Listen der Fenster und Programme: in Ruhe lesen, Drücken nimmt.
 • Nach einem Klick in ein Textfeld öffnet sich die Wortampel von selbst; nach Enter geht es zurück zum Klicken.
 
@@ -447,8 +561,12 @@ AUSBLENDEN (z. B. beim Film)
 • Startet ein Programm im Vollbild, blendet sich Mouse Scan einmal von selbst aus{(s.General.HideOnFullscreen ? "" : " (zurzeit ausgeschaltet)")}.
 
 EINRICHTEN
-• „Mehr …“ → „Einrichten“ öffnet die Einrichtung. Sie läuft komplett über den Taster: Die Auswahl läuft langsam von
-  selbst durch, Drücken nimmt, was leuchtet (Tempo, Bedienung, Start mit Windows, anderer Taster).
+• „Einrichten“ (unter „Mehr …“) öffnet die Einrichtung. Sie läuft komplett über den Taster: Die Auswahl läuft langsam
+  von selbst durch, Drücken nimmt, was leuchtet.
+• Tempo: für jeden Bereich einzeln (Hauptauswahl, Klick-Auswahl, Listen, Linien, Zeilen, Tasten, Buchstaben) – eine
+  Vorschau läuft, „Schneller“ und „Langsamer“ stellen es ein.
+• Menüs: Reihenfolge ändern, Einträge herausnehmen, neue aus einer Auswahl mit Beschreibung aufnehmen.
+• Außerdem: Bedienung, Klick-Auswahl, Start mit Windows, anderer Taster.
 
 FÜR BETREUUNGSPERSONEN
 • Strg + linke Alt + P: Pause ein/aus (endet automatisch nach {s.General.AutoResumeMinutes} min). Strg + linke Alt + E: Einstellungen.

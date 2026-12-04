@@ -72,11 +72,20 @@ internal sealed class ScanOverlayWindow : Window
             ScrollMarker(app.Desktop.ScrollPoint.X * Scale, app.Desktop.ScrollPoint.Y * Scale);
 
         // Ziel-Magnet: Diese Bedienfläche wird getroffen, wenn jetzt gedrückt wird.
+        bool choice = app.Desktop.Phase == DesktopPhase.Choice;
         if (app.Desktop.HoverTarget is { } target)
         {
             var frame = ToDip(target.Bounds).Inflated(6);
             DoubleFrame(frame, Ui.Brush("#FF16A34A"), Brushes.White, 5, 3);
-            Label(target.Name, frame);
+            if (!choice) Label(target.Name, frame);
+        }
+
+        // Klick-Auswahl: Was beim Loslassen passiert, steht direkt am Ziel – der Blick muss nicht zur Leiste wandern.
+        if (choice && app.Desktop.Nav.Current?.Current is { } item)
+        {
+            var (px, py) = app.Desktop.ChoicePoint;
+            var spot = new Rect(px * Scale - 34, py * Scale - 34, 68, 68);
+            Label(item.IsNeutral ? "✕ nicht klicken" : item.Label, spot, fontSize: 28);
         }
     }
 
@@ -107,7 +116,7 @@ internal sealed class ScanOverlayWindow : Window
         }, r.X, r.Y));
     }
 
-    private void Label(string text, Rect frame)
+    private void Label(string text, Rect frame, double fontSize = 20)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
         if (text.Length > 40) text = text[..40] + "…";
@@ -115,7 +124,7 @@ internal sealed class ScanOverlayWindow : Window
         {
             Background = Brushes.White, BorderBrush = Brushes.Black, BorderThickness = new Thickness(2),
             CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 4, 10, 4),
-            Child = new TextBlock { Text = text, FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = Brushes.Black },
+            Child = new TextBlock { Text = text, FontSize = fontSize, FontWeight = FontWeights.SemiBold, Foreground = Brushes.Black },
         };
         tb.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         double y = frame.Top - tb.DesiredSize.Height - 8;
@@ -139,7 +148,7 @@ internal sealed class ScanOverlayWindow : Window
         double w = ActualWidth, h = ActualHeight;
         var p = m.Phase;
         bool xActive = p is DesktopPhase.SweepX or DesktopPhase.FineX;
-        bool yActive = p is DesktopPhase.SweepY or DesktopPhase.FineY;
+        bool yActive = p is DesktopPhase.SweepY or DesktopPhase.FineY or DesktopPhase.Choice;
         var fine = Ui.Brush("#FF22D3EE");
 
         if (xActive)
@@ -165,7 +174,7 @@ internal sealed class ScanOverlayWindow : Window
         if (yActive)
         {
             Show(_h);
-            _h.Fill = p == DesktopPhase.FineY ? fine : Brushes.White;
+            _h.Fill = p is DesktopPhase.FineY or DesktopPhase.Choice ? fine : Brushes.White;
             _h.Width = w; _h.Height = t;
             Canvas.SetLeft(_h, 0);
             Canvas.SetTop(_h, m.LineY * Scale - t / 2);

@@ -154,14 +154,18 @@ internal sealed class DockWindow : Window
         _body.ColumnDefinitions.Clear();
 
         var nav = app.Mode == AppMode.Keyboard ? app.Keyboard.Nav : app.Desktop.Nav;
-        RenderNeutral(nav, st.Paused || app.Mode == AppMode.Sleep);
+        bool choice = app.Mode == AppMode.Desktop && app.Desktop.Phase == DesktopPhase.Choice;
+        RenderNeutral(nav, st.Paused || app.Mode == AppMode.Sleep, choice ? "✕ nicht klicken" : null);
         _title.Text = st.Paused ? "Pausiert" : app.Mode switch
         {
             AppMode.Keyboard => "Schreiben",
             AppMode.Sleep => "Ausgeblendet",
+            _ when choice => "Wie klicken?",
             _ => app.Desktop.PendingClick switch
             {
                 ClickKind.Point => "Scroll-Stelle wählen",
+                ClickKind.Middle => "Mittelklick",
+                ClickKind.Hover => "Zeigen",
                 _ when app.Desktop.ScrollMode => "⇕ Scrollen",
                 ClickKind.Double => "Doppelklick",
                 ClickKind.Right => "Rechtsklick",
@@ -182,7 +186,7 @@ internal sealed class DockWindow : Window
     }
 
     /// <summary>Das Schlussfeld jeder Ebene (✕ schließen / ↩ zurück) steht immer an derselben Stelle: oben links.</summary>
-    private void RenderNeutral(ScanNavigator nav, bool hidden)
+    private void RenderNeutral(ScanNavigator nav, bool hidden, string? text = null)
     {
         var lvl = nav.Current;
         bool show = !hidden && nav.IsOpen && lvl != null;
@@ -190,7 +194,7 @@ internal sealed class DockWindow : Window
         if (!show) return;
         bool hi = lvl!.Current?.IsNeutral == true;
         string meaning = nav.NeutralMeaning;
-        _neutralText.Text = (meaning == "zurück" ? "↩ " : "✕ ") + meaning;
+        _neutralText.Text = text ?? (meaning == "zurück" ? "↩ " : "✕ ") + meaning;
         _neutral.Background = hi ? _t.HiFill : _t.SurfaceAlt;
         _neutral.BorderBrush = hi ? _t.HiInner : _t.Border;
         _neutral.BorderThickness = new Thickness(hi ? 3 : 1);
@@ -204,7 +208,8 @@ internal sealed class DockWindow : Window
         bool hold = s.Timing.Style == InteractionStyle.Wortampel;
         var nav = app.Mode == AppMode.Keyboard ? app.Keyboard.Nav : app.Desktop.Nav;
 
-        if (app.Mode == AppMode.Desktop && app.Desktop.Phase is not (DesktopPhase.Idle or DesktopPhase.Menu))
+        bool choice = app.Mode == AppMode.Desktop && app.Desktop.Phase == DesktopPhase.Choice;
+        if (app.Mode == AppMode.Desktop && app.Desktop.Phase is not (DesktopPhase.Idle or DesktopPhase.Menu or DesktopPhase.Choice))
             return "";   // steht groß in der Leiste
         if (!nav.IsOpen)
             return app.Mode == AppMode.Keyboard
@@ -217,6 +222,7 @@ internal sealed class DockWindow : Window
         if (nav.State == NavState.WaitRelease) return "loslassen";
         var l = nav.Current;
         if (l == null) return "";
+        if (choice) return l.Parked ? "Ende – loslassen: es wird nicht geklickt" : "weiter halten … loslassen klickt so, wie es leuchtet";
         if (l.Parked) return $"Ende – loslassen = {nav.NeutralMeaning}"
             + (nav.Levels.Count == 1 && s.Timing.HideHoldMs > 0 ? $"  ·  {s.Timing.HideHoldMs / 1000.0:0.#} s weiter halten blendet aus" : "");
         if (l.Waiting) return "loslassen – dann läuft die Auswahl von selbst, drücken nimmt";
@@ -238,6 +244,7 @@ internal sealed class DockWindow : Window
         {
             ClickKind.Point => "Stelle übernehmen",
             ClickKind.Drag => "übernehmen",
+            ClickKind.Hover => "Zeiger hinsetzen",
             _ => "klicken",
         };
         return d.Phase switch
@@ -245,7 +252,8 @@ internal sealed class DockWindow : Window
             DesktopPhase.SweepX => ("① Die Linie läuft nach rechts", "Drücken, wenn sie " + goal),
             DesktopPhase.FineX => ("Die Linie steht", "Loslassen: weiter  ·  zu weit? Gedrückt halten – sie läuft langsam zurück"),
             DesktopPhase.SweepY => ("② Die Linie läuft nach unten", "Drücken, wenn sie " + goal
-                + (d.PendingClick is ClickKind.Point or ClickKind.Drag ? "" : " – dann wird geklickt")),
+                + (d.ChoiceAhead ? "  ·  kurz: Linksklick  ·  halten: Rechtsklick, Doppelklick … zur Auswahl"
+                    : d.PendingClick is ClickKind.Point or ClickKind.Drag or ClickKind.Hover ? "" : " – dann wird geklickt")),
             DesktopPhase.FineY => ("Die Linie steht", "Loslassen: " + done + "  ·  zu weit? Gedrückt halten – sie läuft langsam zurück"),
             DesktopPhase.WaitRelease => ("Loslassen", ""),
             _ => ("", ""),
@@ -254,7 +262,7 @@ internal sealed class DockWindow : Window
 
     private void RenderDesktop(ScanNavigator nav, DesktopController d)
     {
-        if (d.Phase is not (DesktopPhase.Idle or DesktopPhase.Menu))
+        if (d.Phase is not (DesktopPhase.Idle or DesktopPhase.Menu or DesktopPhase.Choice))
         {
             var (big, small) = StepInstruction(d);
             _stepText = new TextBlock { Text = big, FontSize = 30, FontWeight = FontWeights.Bold, Foreground = _t.Text, VerticalAlignment = VerticalAlignment.Center };

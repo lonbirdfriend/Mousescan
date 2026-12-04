@@ -157,6 +157,7 @@ internal sealed class App : Application
             Log.Info($"Klick {k} bei {x},{y}" + (el != null ? $" (Magnet: {el.Kind})" : ""));
             if (k is ClickKind.Left or ClickKind.Double) _ = MaybeOpenKeyboardAsync(x + _screenPx.X, y + _screenPx.Y);
         };
+        desk.PointerMove += (x, y) => InputInjector.MoveTo(x + _screenPx.X, y + _screenPx.Y);
         desk.Drag += (x1, y1, x2, y2) => _ = InputInjector.DragAsync(x1 + _screenPx.X, y1 + _screenPx.Y, x2 + _screenPx.X, y2 + _screenPx.Y);
         desk.Scroll += (d, x, y) => _ = InputInjector.ScrollAsync(d, x + _screenPx.X, y + _screenPx.Y, _settings.Mouse.ScrollNotches);
         desk.ScrollPointProvider = DefaultScrollPoint;
