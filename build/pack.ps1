@@ -13,7 +13,9 @@
 #>
 param(
     [string]$Version = "",
-    [string]$RepoUrl = ""
+    [string]$RepoUrl = "",
+    # Zielordner für Installer und Update-Feed (Standard: artifacts/releases)
+    [string]$OutputDir = ""
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -26,7 +28,7 @@ if (-not $Version) {
 Write-Host "Mouse Scan $Version" -ForegroundColor Cyan
 
 $publish = Join-Path $root 'artifacts/publish'
-$releases = Join-Path $root 'artifacts/releases'
+$releases = if ($OutputDir) { $OutputDir } else { Join-Path $root 'artifacts/releases' }
 if (Test-Path $publish) { Remove-Item $publish -Recurse -Force }
 
 dotnet tool restore
@@ -40,6 +42,7 @@ dotnet vpk pack `
     --packId MouseScan `
     --packVersion $Version `
     --packDir $publish `
+    --runtime win-x64 `
     --mainExe MouseScan.exe `
     --packTitle "Mouse Scan" `
     --packAuthors "Mouse Scan Contributors" `

@@ -30,3 +30,23 @@ jobs:
         run: dotnet build MouseScan.slnx -c Release
       - name: Testen
         run: dotnet test MouseScan.slnx -c Release --no-build --logger "console;verbosity=normal"
+
+  # Baut zusätzlich den Installer – so fällt ein Fehler in der Paketierung vor dem Release auf,
+  # und der Stand eines Pull Requests lässt sich als Setup.exe ausprobieren (Artefakt, 5 Tage).
+  installer:
+    name: Installer (Probe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Installer packen
+        shell: pwsh
+        run: ./build/pack.ps1 -Version "0.0.${{ github.run_number }}" -RepoUrl "${{ github.server_url }}/${{ github.repository }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MouseScan-Setup-Probe
+          path: artifacts/releases/MouseScan-win-Setup.exe
+          retention-days: 5
+          if-no-files-found: error

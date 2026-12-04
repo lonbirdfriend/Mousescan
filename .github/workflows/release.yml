@@ -1,6 +1,7 @@
-# Veröffentlicht eine neue Version: Tag „v1.2.3“ pushen (oder manuell starten).
+# Veröffentlicht eine neue Version: Tag „v1.2.3“ auf main pushen (oder von Hand starten).
 # Ergebnis: GitHub Release mit MouseScan-win-Setup.exe (Ein-Klick-Installer), portabler ZIP
 # und dem Update-Feed. Installierte Versionen finden das Update automatisch.
+# Versionen mit Zusatz (z. B. 0.3.0-beta.1) werden als Vorabversion veröffentlicht.
 name: Release
 
 on:
@@ -15,26 +16,53 @@ on:
 permissions:
   contents: write
 
+# Nie zwei Veröffentlichungen gleichzeitig – der Update-Feed baut auf der vorigen Version auf.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   release:
+    name: Installer bauen und veröffentlichen
     runs-on: windows-latest
     env:
       REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Version bestimmen
+        shell: pwsh
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $v = if ($env:EVENT -eq 'workflow_dispatch') { $env:INPUT_VERSION } else { $env:REF_NAME }
+          $v = $v.Trim().TrimStart('v')
+          if ($v -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z][0-9A-Za-z.]*)?$') {
+            throw "„$v“ ist keine gültige Version. Erwartet wird z. B. 0.2.0 oder 0.3.0-beta.1 (Tag: v0.2.0)."
+          }
+          "VERSION=$v" >> $env:GITHUB_ENV
+          "PRERELEASE=$(if ($v.Contains('-')) { 'true' } else { 'false' })" >> $env:GITHUB_ENV
+          Write-Host "Version $v"
+
+      # Veröffentlicht wird nur, was über einen Pull Request in main angekommen ist.
+      - name: Stand liegt auf main
+        shell: pwsh
+        run: |
+          git fetch origin main --quiet
+          git merge-base --is-ancestor HEAD origin/main
+          if ($LASTEXITCODE) { throw "Dieser Stand ist nicht Teil von main. Bitte erst per Pull Request nach main bringen und dort taggen." }
 
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
 
-      - name: Version bestimmen
-        shell: pwsh
-        run: |
-          $v = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.version }}" } else { "${{ github.ref_name }}".TrimStart('v') }
-          "VERSION=$v" >> $env:GITHUB_ENV
-
       - name: Testen
-        run: dotnet test tests/MouseScan.Core.Tests -c Release
+        run: dotnet test MouseScan.slnx -c Release
 
       - name: Werkzeuge (vpk) wiederherstellen
         run: dotnet tool restore
@@ -44,9 +72,10 @@ jobs:
           dotnet publish src/MouseScan.App -c Release -r win-x64 --self-contained -o publish
           -p:Version=${{ env.VERSION }} -p:UpdateRepoUrl=${{ env.REPO_URL }}
 
+      # Beim allerersten Release gibt es noch nichts zu laden – das ist kein Fehler.
       - name: Vorige Version laden (für kleine Delta-Updates)
         continue-on-error: true
-        run: dotnet vpk download github --repoUrl ${{ env.REPO_URL }} --token ${{ secrets.GITHUB_TOKEN }}
+        run: dotnet vpk download github --repoUrl ${{ env.REPO_URL }} --token ${{ secrets.GITHUB_TOKEN }} --outputDir Releases
 
       # Optional: Code-Signatur gegen SmartScreen-Warnungen, z. B. Azure Trusted Signing:
       #   --azureTrustedSignFile metadata.json   (Secrets für Azure im Repo hinterlegen)
@@ -54,10 +83,36 @@ jobs:
         run: >
           dotnet vpk pack --packId MouseScan --packVersion ${{ env.VERSION }} --packDir publish
           --mainExe MouseScan.exe --packTitle "Mouse Scan" --packAuthors "Mouse Scan Contributors"
-          --icon assets/mousescan.ico
+          --icon assets/mousescan.ico --runtime win-x64 --outputDir Releases
 
       - name: GitHub Release erstellen
-        run: >
-          dotnet vpk upload github --repoUrl ${{ env.REPO_URL }} --publish
-          --releaseName "Mouse Scan ${{ env.VERSION }}" --tag v${{ env.VERSION }}
-          --token ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $extra = @()
+          if ($env:PRERELEASE -eq 'true') { $extra += '--pre' }
+          dotnet vpk upload github --repoUrl $env:REPO_URL --outputDir Releases --publish `
+            --releaseName "Mouse Scan $env:VERSION" --tag "v$env:VERSION" --targetCommitish $env:GITHUB_SHA `
+            --token $env:GH_TOKEN @extra
+          if ($LASTEXITCODE) { throw "Hochladen fehlgeschlagen" }
+
+      # Der Release ist an dieser Stelle schon veröffentlicht; scheitert nur der Text, bleibt er gültig.
+      - name: Release-Text ergänzen
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $tag = "v$env:VERSION"
+          $changes = gh api "repos/$env:GITHUB_REPOSITORY/releases/generate-notes" -f tag_name=$tag --jq .body
+          $intro = @(
+            '## Installation',
+            '',
+            '**`MouseScan-win-Setup.exe`** herunterladen und doppelklicken – fertig. Adminrechte und .NET sind nicht nötig.',
+            'Wer Mouse Scan schon installiert hat, bekommt diese Version automatisch.',
+            '',
+            'Der Installer ist noch nicht signiert. Zeigt Windows „Der Computer wurde durch Windows geschützt“:',
+            '*Weitere Informationen* → *Trotzdem ausführen*.',
+            '',
+            '`MouseScan-win-Portable.zip` läuft ohne Installation (z. B. vom USB-Stick). Die übrigen Dateien braucht nur das automatische Update.',
+            ''
+          )
+          ($intro + $changes) -join "`n" | Out-File notes.md -Encoding utf8
+          gh release edit $tag --repo $env:GITHUB_REPOSITORY --notes-file notes.md
