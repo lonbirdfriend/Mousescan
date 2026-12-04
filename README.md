@@ -15,7 +15,9 @@ Schreiben gibt es die **Wortampel**, eine Ein-Taster-Tastatur nach dem T9-Prinzi
   (Standard) und *Nur Tippen*
 - 🪟 **Nichts wird verdeckt** – die Leiste reserviert ihren Platz wie die Taskleiste, Mitschreibzeile fürs Eingabefeld
 - 🔌 **Jeder Taster** – USB-Interface, Maustaste, Gamepad/Xbox Adaptive Controller, Software-Schalter (EyeCommander)
-- 🔔 **Ruhemodus & Hilferuf**, Pause für Betreuende, die von selbst endet
+- 🙈 **Ausblenden** – Taster lange halten blendet Mouse Scan aus (z. B. beim Film), ein Druck holt es zurück;
+  bei Vollbild-Programmen geschieht das von selbst
+- 🧭 **Einrichtung per Taster** – Taster, Tempo und Bedienart lassen sich ohne Maus und fremde Hilfe einstellen
 - ⬆ **Ein-Klick-Installation** ohne Adminrechte, automatische Updates
 
 > Konzept, Recherche und Designentscheidungen: [docs/KONZEPT.md](docs/KONZEPT.md)
@@ -28,7 +30,7 @@ Schreiben gibt es die **Wortampel**, eine Ein-Taster-Tastatur nach dem T9-Prinzi
 ![Wortampel – Buchstabenebene (helles Design)](docs/img/wortampel-buchstaben-hell.png)
 ![Befehle („Feld 0“)](docs/img/wortampel-befehle.png)
 
-<img src="docs/img/ersteinrichtung.png" width="520" alt="Ersteinrichtung auf einer Seite">
+<img src="docs/img/einrichtung-taster.png" width="420" alt="Einrichtung: Taster zweimal drücken"> <img src="docs/img/einrichtung-tempo.png" width="420" alt="Einrichtung: die Auswahl läuft von selbst">
 
 Die Bilder erzeugt die App selbst mit Beispieldaten: `MouseScan.exe --screenshots <Ordner>`.
 
@@ -36,7 +38,9 @@ Die Bilder erzeugt die App selbst mit Beispieldaten: `MouseScan.exe --screenshot
 
 1. Unter **Releases** `MouseScan-win-Setup.exe` herunterladen und doppelklicken – fertig.
    (Keine Adminrechte, .NET muss nicht installiert sein.)
-2. Beim ersten Start: Taster einmal drücken → **„Los geht's“**.
+2. Beim ersten Start führt die **Einrichtung** durch drei Fragen – komplett mit dem Taster: Taster zweimal drücken,
+   dann läuft die Auswahl (Tempo, Bedienart, Start mit Windows) langsam von selbst, und Drücken nimmt, was leuchtet.
+   Später jederzeit wieder über *Mehr … → Einrichten*.
 
 Updates kommen automatisch und werden beim nächsten Neustart von Mouse Scan installiert.
 Deinstallieren: Windows-Einstellungen → Apps → Mouse Scan.
@@ -57,6 +61,13 @@ sie läuft langsam zurück, Loslassen übernimmt. Sehr langes Halten bricht ab.
 Doppelklick · Rechtsklick · Mehr …* – **loslassen** nimmt, was leuchtet. Wer bis zum Ende hält, landet auf
 „✕ schließen“ – loslassen, und nichts passiert.
 
+**Mehr …** (Ziehen · Fenster wechseln · Programme · Esc · Fenster schließen · Ausblenden · Einrichten) läuft
+**von selbst** – auch die Listen der Fenster und Programme. In Ruhe lesen, **drücken** nimmt, was leuchtet.
+
+**Ausblenden:** Taster halten, bis die Markierung auf „✕“ steht, und dann noch 3 s weiter halten (ein Balken zeigt
+den Fortschritt) – oder *Mehr … → Ausblenden*. **Ein Druck** auf den Taster blendet wieder ein. Startet ein Programm
+im Vollbild (Film, Präsentation), blendet sich Mouse Scan einmal von selbst aus und kommt danach von selbst zurück.
+
 **Scrollen**
 
 „Scrollen“ öffnet den Scroll-Modus; das Zeichen ⇕ zeigt, wo gescrollt wird (Mitte des aktiven Fensters).
@@ -69,7 +80,8 @@ Doppelklick · Rechtsklick · Mehr …* – **loslassen** nimmt, was leuchtet. W
 
 1. **Halten** – erst die Wortvorschläge, dann die Farbzeilen laufen. **Loslassen** nimmt die Zeile.
 2. Die Tasten der Zeile laufen von selbst. **Drücken** nimmt die Taste – kurz getippt schreibt sie den ersten Buchstaben.
-3. Bleibt der Taster gedrückt, laufen die Buchstaben der Taste. **Loslassen** schreibt.
+3. Bleibt der Taster gedrückt, laufen die Buchstaben der Taste (etwas schneller als die Zeilen und Tasten –
+   einstellbar). **Loslassen** schreibt.
 
 **Kurz tippen** öffnet die Befehle (Feld 0): Leerzeichen · Löschen · Enter · Groß · Zahlen · Zeichen · Klicken · Mehr …
 
@@ -78,8 +90,8 @@ das nächste vor („guten“ → „Morgen“). Ein Vorschlag schreibt das ganz
 mit, was oft geschrieben wird.
 
 In der Bedienart **„Nur Tippen“** läuft alles von selbst, und jedes Drücken nimmt, was gerade leuchtet – für alle,
-denen Halten schwerfällt. **Hilferuf:** Taster sehr lange halten (Standard 8 s; läuft gerade ein Menü, zählt die Zeit
-erst ab dessen Ende). Die komplette Anleitung steht in der App unter *Einstellungen → Hilfe*.
+denen Halten schwerfällt (Ausblenden dort: Taster aus dem Ruhezustand 3 s halten). Die komplette Anleitung steht in
+der App unter *Einstellungen → Hilfe*.
 
 **Für Betreuungspersonen:** `Strg + linke Alt + P` Pause · `Strg + linke Alt + E` Einstellungen · Symbol im Infobereich.
 Unter *Einstellungen → Bedienung & Tempo* misst ein 30-Sekunden-Reaktionstest passende Zeiten.
@@ -88,7 +100,7 @@ Tipp: Das Taster-Interface auf **F13–F24** stellen, dann bleibt die normale Ta
 ## Andere Programme anbinden
 
 ```powershell
-MouseScan.exe --signal tap      # oder: down | up | pause | settings | mouse | keyboard | sleep
+MouseScan.exe --signal tap      # oder: down | up | pause | settings | setup | mouse | keyboard | sleep
 ```
 
 Die Befehle gehen über die lokale Named Pipe `MouseScan.Switch` (nur für den angemeldeten Benutzer) –
@@ -148,6 +160,3 @@ gelernt oder angezeigt. Netzwerkzugriff nur für die Update-Prüfung (abschaltba
 ## Lizenz
 
 Noch festzulegen.
-
-
-
