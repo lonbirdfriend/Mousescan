@@ -608,13 +608,16 @@ public class DesktopTests
     }
 
     [Fact]
-    public void Short_tap_starts_the_line_scan_and_two_presses_click()
+    public void Short_tap_starts_the_line_scan_then_aim_and_press_to_click()
     {
         var r = Create();
         r.Press();                                               // kurz tippen = Klicken
         Assert.Equal(DesktopPhase.SweepX, r.D.Phase);
         Assert.Equal(1, r.TargetRequests);
         Pick(r, 20, 400, 200);
+        Assert.Equal(DesktopPhase.Aimed, r.D.Phase);             // das Ziel steht
+        Assert.Empty(r.Clicks);
+        Confirm(r);                                              // noch einmal kurz drücken = Linksklick
         var c = Assert.Single(r.Clicks);
         Assert.Equal(ClickKind.Left, c.k);
         Assert.InRange(c.x, 395, 405);
@@ -800,6 +803,8 @@ public class DesktopTests
         r.Sim.Wait(50);
         r.Press();
         Pick(r, r.Sim.Now, 300, 100);
+        Confirm(r);
+        Assert.Equal(2, r.Clicks.Count);
         Assert.Equal(ClickKind.Left, r.Clicks.Last().k);
     }
 
@@ -816,9 +821,9 @@ public class DesktopTests
         Assert.Empty(r.Scrolls);
     }
 
-    // ------------------------------------------------------------------ Klick-Auswahl, Hover
-    // Klick-Auswahl beim Halten an der zweiten Linie: Linksklick 0–100 · Rechtsklick 100–200 · Doppelklick 200–300 ·
-    // Ziehen 300–400 · Zeigen 400–500 · danach steht die Markierung auf ✕.
+    // ------------------------------------------------------------------ Klickart nach dem Zielen, Hover
+    // Nach der zweiten Linie steht das Ziel. Der nächste Druck öffnet die Auswahl, solange er gehalten wird:
+    // Linksklick 0–100 · Rechtsklick 100–200 · Doppelklick 200–300 · Ziehen 300–400 · Zeigen 400–500 · danach ✕.
 
     /// <summary>Kurz tippen, erste Linie bei x anhalten, zweite Linie bis y laufen lassen (noch nicht gedrückt).</summary>
     private static void ToSecondLine(Rig r, double x, double y)
@@ -829,16 +834,49 @@ public class DesktopTests
         r.Sim.Wait(y * 2);
     }
 
+    /// <summary>Beide Linien anhalten: Das Ziel steht bei (x, y), der Taster ist wieder frei.</summary>
+    private static void ToTarget(Rig r, double x, double y)
+    {
+        ToSecondLine(r, x, y);
+        r.Press();
+        r.Sim.Wait(30);
+    }
+
+    /// <summary>Am Ziel kurz drücken = Linksklick.</summary>
+    private static void Confirm(Rig r)
+    {
+        r.Sim.Wait(30);
+        r.Press();
+    }
+
     [Fact]
-    public void Holding_at_the_second_line_offers_the_click_choice()
+    public void Holding_at_the_second_line_runs_it_back_and_then_the_target_stands()
     {
         var r = Create();
         ToSecondLine(r, 400, 200);
+        r.D.OnDown(r.Sim.At);
+        Assert.Equal(DesktopPhase.FineY, r.D.Phase);              // Halten ist an beiden Linien die Feineinstellung
+        r.Sim.Wait(50 + 200);
+        Assert.InRange(r.D.LineY, 170, 180);
+        r.D.OnUp(r.Sim.At);
+        Assert.Equal(DesktopPhase.Aimed, r.D.Phase);              // es wird noch nicht geklickt
+        Assert.Empty(r.Clicks);
+        Assert.InRange(r.D.ChoicePoint.Y, 170, 180);
+        Assert.InRange(r.Moves.Last().y, 170, 180);               // der Mauszeiger steht am Ziel
+        Assert.False(r.D.Nav.IsOpen);
+    }
+
+    [Fact]
+    public void Pressing_again_at_the_target_offers_the_click_choice()
+    {
+        var r = Create();
+        ToTarget(r, 400, 200);
         r.D.OnDown(r.Sim.At);
         Assert.Equal(DesktopPhase.Choice, r.D.Phase);
         Assert.Equal("Linksklick", Lit(r));
         r.Sim.Wait(150);
         Assert.Equal("Rechtsklick", Lit(r));
+        Assert.InRange(r.D.LineY, 195, 205);                      // die Linie bewegt sich dabei nicht mehr
         Assert.Empty(r.Clicks);                                   // entschieden wird erst beim Loslassen
         r.D.OnUp(r.Sim.At);
         var c = Assert.Single(r.Clicks);
@@ -849,19 +887,25 @@ public class DesktopTests
     }
 
     [Fact]
-    public void A_calm_release_is_still_a_plain_left_click()
+    public void A_short_press_at_the_target_is_a_plain_left_click()
     {
         var r = Create();
-        ToSecondLine(r, 400, 200);
-        r.HoldFor(80);                                            // länger als „kurz tippen“ (50 ms), aber noch Linksklick
+        ToTarget(r, 400, 200);
+        r.Press();
         Assert.Equal(ClickKind.Left, Assert.Single(r.Clicks).k);
+
+        r.Sim.Wait(50);
+        ToTarget(r, 400, 200);
+        r.HoldFor(80);                                            // länger als „kurz tippen“ (50 ms), aber noch Linksklick
+        Assert.Equal(2, r.Clicks.Count);
+        Assert.Equal(ClickKind.Left, r.Clicks.Last().k);
     }
 
     [Fact]
     public void Releasing_at_the_end_of_the_click_choice_does_not_click()
     {
         var r = Create();
-        ToSecondLine(r, 400, 200);
+        ToTarget(r, 400, 200);
         r.D.OnDown(r.Sim.At);
         r.Sim.Wait(700);
         Assert.True(r.D.Nav.Current!.Parked);
@@ -872,10 +916,25 @@ public class DesktopTests
     }
 
     [Fact]
+    public void The_target_waits_only_for_a_while()
+    {
+        var s = T.Fast();
+        s.Mouse.AimWaitSeconds = 1;
+        var r = Create(s);
+        ToTarget(r, 400, 200);
+        r.Sim.Wait(800);
+        Assert.Equal(DesktopPhase.Aimed, r.D.Phase);
+        r.Sim.Wait(300);
+        Assert.Equal(DesktopPhase.Idle, r.D.Phase);               // niemand drückt: kein Klick, der Zeiger bleibt
+        Assert.Empty(r.Clicks);
+        Assert.InRange(r.Moves.Last().y, 195, 205);
+    }
+
+    [Fact]
     public void Click_choice_starts_a_drag_from_the_chosen_point()
     {
         var r = Create();
-        ToSecondLine(r, 200, 100);
+        ToTarget(r, 200, 100);
         r.HoldFor(350);                                           // Ziehen
         Assert.Equal(DesktopPhase.SweepX, r.D.Phase);
         Assert.Equal((200, 100), (Near(r.D.DragFrom!.Value.X, 200), Near(r.D.DragFrom!.Value.Y, 100)));
@@ -899,6 +958,8 @@ public class DesktopTests
         Assert.InRange(r.Moves.Last().x, 395, 405);
         Assert.InRange(r.Moves.Last().y, 195, 205);
 
+        r.Press();                                                // Ziel steht
+        r.Sim.Wait(30);
         r.HoldFor(450);                                           // Zeigen: Zeiger bleibt, kein Klick
         Assert.Empty(r.Clicks);
         Assert.InRange(r.Moves.Last().y, 195, 205);
@@ -906,22 +967,69 @@ public class DesktopTests
     }
 
     [Fact]
-    public void Hover_and_click_choice_can_be_switched_off()
+    public void Click_kind_can_be_chosen_beforehand_and_hover_switched_off()
     {
         var s = T.Fast();
         s.Mouse.HoverFollow = false;
-        s.Mouse.ClickChoice = false;
+        s.Mouse.ClickChoice = false;                              // Klickart „vorher“: aus dem Menü
         var r = Create(s);
+        Assert.False(r.D.ChoiceAhead);
         ToSecondLine(r, 400, 200);
         Assert.Empty(r.Moves);
         r.D.OnDown(r.Sim.At);
-        Assert.Equal(DesktopPhase.FineY, r.D.Phase);              // wie früher: Halten lässt die Linie zurücklaufen
+        Assert.Equal(DesktopPhase.FineY, r.D.Phase);
         r.Sim.Wait(50 + 200);
         Assert.InRange(r.D.LineY, 170, 180);
         r.D.OnUp(r.Sim.At);
-        Assert.Equal(ClickKind.Left, Assert.Single(r.Clicks).k);
+        Assert.Equal(ClickKind.Left, Assert.Single(r.Clicks).k);  // nach der zweiten Linie wird sofort geklickt
+        Assert.Equal(DesktopPhase.Idle, r.D.Phase);
+    }
 
-        Assert.False(new DesktopController(T.Fast(InteractionStyle.Tap)).ChoiceAhead);   // „Nur Tippen“: Drücken klickt
+    [Fact]
+    public void A_click_kind_from_the_menu_skips_the_choice()
+    {
+        var r = Create();
+        r.HoldFor(500);                                           // Rechtsklick aus dem Menü
+        Assert.False(r.D.ChoiceAhead);
+        Pick(r, r.Sim.Now, 300, 100);
+        Assert.Equal(ClickKind.Right, Assert.Single(r.Clicks).k);
+        Assert.Equal(DesktopPhase.Idle, r.D.Phase);
+    }
+
+    [Fact]
+    public void Tap_style_runs_the_click_choice_by_itself_after_aiming()
+    {
+        var r = Create(T.Fast(InteractionStyle.Tap));
+        r.Press();                                                // Menü läuft von selbst: Klicken zuerst
+        r.Sim.Until(50);
+        r.Press();
+        Pick(r, r.Sim.Now, 250, 100);
+        Assert.Equal(DesktopPhase.Choice, r.D.Phase);             // kein Halten nötig
+        Assert.Equal("Linksklick", Lit(r));
+        Assert.Empty(r.Clicks);
+        r.Sim.Wait(130);
+        Assert.Equal("Rechtsklick", Lit(r));
+        r.D.OnDown(r.Sim.At);                                     // Drücken nimmt …
+        Assert.Empty(r.Clicks);
+        r.Sim.Wait(20);
+        r.D.OnUp(r.Sim.At);                                       // … geklickt wird, wenn der Taster wieder frei ist
+        var c = Assert.Single(r.Clicks);
+        Assert.Equal(ClickKind.Right, c.k);
+        Assert.InRange(c.x, 245, 255);
+        Assert.Equal(DesktopPhase.Idle, r.D.Phase);
+    }
+
+    [Fact]
+    public void Tap_style_click_choice_closes_by_itself_without_a_click()
+    {
+        var r = Create(T.Fast(InteractionStyle.Tap));
+        r.Press();
+        r.Sim.Until(50);
+        r.Press();
+        Pick(r, r.Sim.Now, 250, 100);
+        r.Sim.Wait(2 * 600 + 100);                                // 5 Felder + ✕, zwei Runden
+        Assert.Equal(DesktopPhase.Idle, r.D.Phase);
+        Assert.Empty(r.Clicks);
     }
 
     [Fact]
@@ -930,12 +1038,14 @@ public class DesktopTests
         var s = T.Fast();
         s.Menus.Choice = new() { "again" };
         var r = Create(s);
-        ToSecondLine(r, 400, 200);
+        ToTarget(r, 400, 200);
         r.HoldFor(150);                                           // Neu zielen
         Assert.Equal(DesktopPhase.SweepY, r.D.Phase);
         Assert.InRange(r.D.FixedX!.Value, 395, 405);              // die senkrechte Linie bleibt
         r.Sim.Wait(100);
         r.Press();
+        Assert.Equal(DesktopPhase.Aimed, r.D.Phase);
+        Confirm(r);
         var c = Assert.Single(r.Clicks);
         Assert.InRange(c.y, 45, 55);
     }
@@ -1013,7 +1123,7 @@ public class DesktopTests
         Assert.Equal("Fenster wechseln", Lit(r));
         r.D.Reset();
 
-        ToSecondLine(r, 400, 200);
+        ToTarget(r, 400, 200);
         r.HoldFor(150);                                           // Linksklick bleibt 200 ms
         Assert.Equal(ClickKind.Left, Assert.Single(r.Clicks).k);
     }
@@ -1169,6 +1279,8 @@ public class DesktopTests
         r.Sim.Until(y0 + 400);                                    // y = 200: auf Höhe des Knopfs
         Assert.Same(button, r.D.HoverTarget);
         r.Press();
+        Assert.Same(button, r.D.HoverTarget);                     // Ziel steht: der Knopf bleibt umrahmt
+        Confirm(r);
         var c = Assert.Single(r.Clicks);
         Assert.Same(button, c.el);
         Assert.InRange(c.x, 504, 576);                            // sicher im Knopf
@@ -1185,6 +1297,7 @@ public class DesktopTests
         Assert.Equal(0, r.TargetRequests);
         r.D.SetTargets(new[] { new ScreenElement("Suchen", "Button", new RectD(500, 180, 80, 30)) });
         Pick(r, 20, 492, 200);
+        Confirm(r);
         var c = Assert.Single(r.Clicks);
         Assert.Null(c.el);
         Assert.InRange(c.x, 488, 496);
@@ -1200,7 +1313,8 @@ public class DesktopTests
         r.Press();
         Assert.Equal(DesktopPhase.SweepX, r.D.Phase);
         Pick(r, r.Sim.Now, 250, 100);
-        Assert.Single(r.Clicks);
+        Confirm(r);                                               // „Linksklick“ leuchtet zuerst
+        Assert.Equal(ClickKind.Left, Assert.Single(r.Clicks).k);
     }
 
     [Fact]

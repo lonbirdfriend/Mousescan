@@ -81,12 +81,17 @@ internal static class Screenshots
             for (int t = 200; t <= 2000; t += 20) app.Tick(Ms(t));
             Dock(app, s, Ms(2000), $"klicken-linie{suffix}.png", "", keyboard: false, dir);
 
-            // Klick-Auswahl: an der zweiten Linie gedrückt gehalten – „Rechtsklick“ leuchtet
+            // Beide Linien angehalten: das Ziel steht, der Taster ist frei
             app.Desktop.OnDown(Ms(2000)); app.Desktop.OnUp(Ms(2100));
             for (int t = 2100; t <= 4000; t += 20) app.Tick(Ms(t));
-            app.Desktop.OnDown(Ms(4000));
-            for (int t = 4000; t <= 6000; t += 20) app.Tick(Ms(t));
-            Dock(app, s, Ms(6000), $"klick-auswahl{suffix}.png", "", keyboard: false, dir);
+            app.Desktop.OnDown(Ms(4000)); app.Desktop.OnUp(Ms(4100));
+            for (int t = 4100; t <= 5000; t += 20) app.Tick(Ms(t));
+            Dock(app, s, Ms(5000), $"klick-ziel{suffix}.png", "", keyboard: false, dir);
+
+            // Klick-Auswahl: am Ziel gedrückt gehalten – „Rechtsklick“ leuchtet
+            app.Desktop.OnDown(Ms(5000));
+            for (int t = 5000; t <= 7000; t += 20) app.Tick(Ms(t));
+            Dock(app, s, Ms(7000), $"klick-auswahl{suffix}.png", "", keyboard: false, dir);
 
             if (theme == ThemeKind.Dark)
             {

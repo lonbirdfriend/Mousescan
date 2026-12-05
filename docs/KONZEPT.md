@@ -132,17 +132,28 @@ unterschiedlich lang und unzuverlässig; er wurde entfernt.)
    war im Praxistest irritierender als die eigene Reaktionszeit). War sie schon zu weit: Taster gedrückt halten –
    nach einer halben Sekunde läuft sie langsam dorthin zurück, wo sie herkam; Loslassen übernimmt.
    Sehr langes Halten bricht ab („Loslassen bricht jetzt ab“).
-3. Eine waagerechte Linie läuft nach unten. **Drücken** – es wird geklickt. Kein Bestätigungsmenü, kein zweiter Druck.
+3. Eine waagerechte Linie läuft nach unten. **Drücken** hält auch sie an; Halten lässt sie genauso zurücklaufen.
+   Das Zielen ist damit an beiden Linien gleich – eine Geste, eine Bedeutung.
 
-**Klick-Auswahl („Halten & Loslassen“):** Die Art des Klicks wird im Moment des Klicks entschieden, nicht vorher im
-Menü. Der Druck an der zweiten Linie hält sie an; wer gleich loslässt, klickt links. Wer **gedrückt hält**, sieht
-*Linksklick · Rechtsklick · Doppelklick · Ziehen · Zeigen* laufen – in der Leiste und als Schild direkt am Ziel, damit
-der Blick dort bleiben kann – und lässt los, wenn das Richtige leuchtet. Das ist dieselbe Regel wie überall (Halten
-lässt laufen, Loslassen nimmt), also nichts Neues zum Lernen. „Linksklick“ bleibt eine volle Feldlänge stehen: kurzes
-Tippen und ruhiges Loslassen bedeuten dasselbe. Am Ende steht „✕ nicht klicken“. „Ziehen“ nimmt die Stelle als Start
-und lässt die Linien noch einmal für das Ziel laufen. Dafür entfällt an der zweiten Linie das langsame Zurücklaufen
-(an der ersten bleibt es); wer es lieber behält, schaltet die Klick-Auswahl aus oder nimmt „Neu zielen“ in die
-Auswahl auf. Bei „Nur Tippen“ klickt der Druck wie bisher sofort – ein Menü nach jedem Klick wäre dort ein Druck mehr.
+Was danach geschieht, ist einstellbar (**Klickart wählen**):
+
+**Nach dem Zielen (Standard).** Nach dem Loslassen **steht das Ziel**: beide Linien stehen, der Mauszeiger bleibt am
+Punkt, der Taster ist frei. Der nächste Druck entscheidet, wie geklickt wird: **kurz** = Linksklick. Wer **gedrückt
+hält**, sieht *Linksklick · Rechtsklick · Doppelklick · Ziehen · Zeigen* laufen – in der Leiste und als Schild direkt
+am Ziel, damit der Blick dort bleiben kann – und lässt los, wenn das Richtige leuchtet. Das ist dieselbe Regel wie
+überall (Halten lässt laufen, Loslassen nimmt). „Linksklick“ bleibt eine volle Feldlänge stehen: kurzes Tippen und
+ruhiges Loslassen bedeuten dasselbe. Am Ende steht „✕ nicht klicken“. „Ziehen“ nimmt die Stelle als Start und lässt
+die Linien noch einmal für das Ziel laufen. Drückt niemand mehr, wird nicht geklickt; nach 20 s ist der Ruhezustand
+erreicht (der Zeiger bleibt stehen). Bei „Nur Tippen“ läuft die Auswahl am Ziel sofort von selbst, Drücken nimmt –
+geklickt wird, sobald der Taster wieder frei ist.
+
+Ein erster Entwurf öffnete die Auswahl schon beim Halten *an der zweiten Linie*. Das hat sich im Praxistest nicht
+bewährt: Halten ist dort bereits die Feineinstellung, und eine Geste mit zwei Bedeutungen je nach Linie war nicht zu
+vermitteln. Deshalb sind Zielen und Wählen jetzt zwei getrennte Drücke. Der Preis ist ein Druck mehr je Klick; dafür
+sieht man vor dem Klick, was der Zeiger am Ziel auslöst (Hover).
+
+**Vorher.** Die Klickart kommt aus dem Menü (Doppelklick, Rechtsklick, Ziehen); nach der zweiten Linie wird sofort
+geklickt. Ein Druck weniger je Klick – gut für alle, die fast nur links klicken.
 
 **Hover:** Während die zweite Linie läuft, folgt ihr der echte Mauszeiger (am Ziel-Magneten: auf die umrahmte
 Bedienfläche). Webseiten und Programme reagieren darauf wie auf eine Maus: Vorschaubilder, aufklappende Menüs, die
@@ -282,7 +293,7 @@ Farben weiter.
 - **Pause** endet automatisch; offene Einstellungen schließen sich nach 10 min ohne Eingabe.
 - Eingangsfilter wertet gebündelt ankommende Flanken korrekt (kein verlorener Druck, wenn die Oberfläche kurz hängt).
 - Nach Abbruch der Einstellungen gilt wieder der gespeicherte Taster; in offenen Dialogen löst der Taster keine Knöpfe aus.
-- Kernlogik automatisch getestet (103 Tests: Navigator, beide Bedienarten, Linien-Scan, Klick-Auswahl, Hover,
+- Kernlogik automatisch getestet (108 Tests: Navigator, beide Bedienarten, Linien-Scan, Klickart vorher/nach dem Zielen, Hover,
   Scroll-Modus, Ziel-Magnet, eigene Menüs, Tempo je Bereich, Wortvorhersage, Ausblenden, Einrichtung per Taster,
   Autostart-Regel, Einstellungs-Migration). Alte Einstellungsdateien werden übernommen – Taster und Tempo bleiben erhalten.
 - Die oberste Ebene wird bei jedem Öffnen frisch aufgebaut – Anzeige, Ansage und Auswahl der Wortvorschläge
@@ -297,7 +308,7 @@ Farben weiter.
   Windows. Die Auswahl läuft bewusst langsam von selbst (mindestens 2 s je Feld), Drücken nimmt, was leuchtet;
   Anklicken mit der Maus geht auch. Warnung, wenn eine normale Taste (Leertaste/Enter) als Taster eingelernt wird.
 - **Einrichtung per Taster, später** („Mehr … → Einrichten“): eine Übersicht – Tempo (je Bereich, mit Vorschau) ·
-  Menüs (verschieben, herausnehmen, hinzufügen) · Bedienung · Klicken (Klick-Auswahl, Hover, Ziel-Magnet) · Start mit
+  Menüs (verschieben, herausnehmen, hinzufügen) · Bedienung · Klicken (Klickart, Hover, Ziel-Magnet) · Start mit
   Windows · Anderer Taster · Fertig · Abbrechen. Lange Listen werden in Seiten geteilt („Weitere …“); „Zurück“ steht
   auf jeder Seite. Nach „Schneller“ oder „Nach vorn“ bleibt die Markierung auf dem Feld – noch einmal drücken stellt
   weiter. Gespeichert wird erst mit „Fertig“.
@@ -329,7 +340,7 @@ Farben weiter.
 | Mehrere Monitore | nur Hauptbildschirm | Linien-Scan je Monitor |
 | Dicht gepackte Links (Listen, Menüs) | Ziel-Magnet nimmt das nächstgelegene Ziel im Umkreis von 16 px | optionale Lupe für die zweite Linie |
 | Timing-Einstellung | Grundtempo (Presets) + **Tempo je Bereich** mit laufender Vorschau | aus dem Gebrauch lernen (häufiges Danebengreifen → langsamer anbieten) |
-| Klick-Auswahl bei „Nur Tippen“ | Drücken klickt sofort; Doppel-/Rechtsklick über das Menü | optional: Auswahl läuft nach dem Anhalten von selbst |
+| Ein Druck mehr je Klick (Klickart „nach dem Zielen“) | umstellbar auf „vorher“ | aus dem Gebrauch lernen: wer fast nur links klickt, bekommt „vorher“ angeboten |
 | Eigene Menüeinträge | Auswahl aus festem Katalog | frei belegbare Tastenkombinationen und Programme |
 | Wortvorhersage | Präfix-basiert | Folgewort-Vorhersage, Satzbausteine |
 | Sprachausgabe | liest Elemente vor | Takt wartet auf Ende der Ansage |

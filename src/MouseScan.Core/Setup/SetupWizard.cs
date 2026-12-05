@@ -259,7 +259,7 @@ public sealed class SetupWizard
     {
         "main" => "Diese Auswahl läuft, solange der Taster gehalten wird. Fest sind „Klicken“ vorn und „Mehr …“ am Ende.",
         "more" => "Diese Liste läuft von selbst – hier ist Platz für alles, was seltener gebraucht wird.",
-        _ => "Diese Auswahl läuft, wenn der Taster an der zweiten Linie gehalten wird. Fest ist „Linksklick“ vorn.",
+        _ => "Diese Auswahl läuft, wenn der Taster am Ziel gehalten wird. Fest ist „Linksklick“ vorn.",
     };
 
     private List<string> MenuList(string menu) => menu switch
@@ -630,8 +630,8 @@ public sealed class SetupWizard
                 list.Add(new SetupOption("base", "Grundtempo", $"{preset?.Name ?? "eigener Wert"} – {Seconds(Settings.Timing.StepMs)} je Feld. Gilt für alles."));
                 foreach (var a in TempoArea.All)
                 {
-                    // Die Klick-Auswahl gibt es nur bei „Halten & Loslassen“.
-                    if (a.Id == "choice" && !(Settings.Mouse.ClickChoice && Settings.Timing.Style == InteractionStyle.Wortampel)) continue;
+                    // Die Klick-Auswahl gibt es nur, wenn die Klickart nach dem Zielen gewählt wird.
+                    if (a.Id == "choice" && !Settings.Mouse.ClickChoice) continue;
                     list.Add(new SetupOption(a.Id, a.Title, $"{a.Value(Settings)}  ·  {a.About}"));
                 }
                 tail.Add(back);
@@ -646,7 +646,7 @@ public sealed class SetupWizard
             case SetupStep.Menus:
                 list.Add(new SetupOption("main", MenuName("main"), Labels("main")));
                 list.Add(new SetupOption("more", MenuName("more"), Labels("more")));
-                if (Settings.Timing.Style == InteractionStyle.Wortampel)
+                if (Settings.Mouse.ClickChoice)
                     list.Add(new SetupOption("choice", MenuName("choice"), Labels("choice")));
                 list.Add(new SetupOption("reset", "↺ Standard", "alle Menüs wieder so wie am Anfang"));
                 tail.Add(back);
@@ -687,8 +687,10 @@ public sealed class SetupWizard
                 break;
 
             case SetupStep.Extras:
-                list.Add(new SetupOption("choice", "Klick-Auswahl: " + onOff(Settings.Mouse.ClickChoice),
-                    "An der zweiten Linie gedrückt halten: Linksklick · Rechtsklick · Doppelklick … laufen, Loslassen nimmt. Kurz drücken klickt links. (Nur bei „Halten & Loslassen“.)"));
+                list.Add(new SetupOption("choice", "Klickart wählen: " + (Settings.Mouse.ClickChoice ? "nach dem Zielen" : "vorher"),
+                    Settings.Mouse.ClickChoice
+                        ? "Jetzt: Erst zielen – der Mauszeiger bleibt am Ziel. Dann noch einmal drücken: kurz klickt links, gedrückt halten zeigt Rechtsklick · Doppelklick … Drücken stellt um auf „vorher“."
+                        : "Jetzt: Die Klickart steht im Menü (Doppelklick, Rechtsklick …), nach der zweiten Linie wird sofort geklickt. Drücken stellt um auf „nach dem Zielen“."));
                 list.Add(new SetupOption("hover", "Zeiger folgt der Linie: " + onOff(Settings.Mouse.HoverFollow),
                     "Der Mauszeiger läuft mit – Webseiten zeigen, was unter ihm liegt (Vorschau, Menüs, Bedienleiste von Videos)."));
                 list.Add(new SetupOption("magnet", "Ziel-Magnet: " + onOff(Settings.Mouse.TargetMagnet),

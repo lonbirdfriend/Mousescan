@@ -73,19 +73,23 @@ internal sealed class ScanOverlayWindow : Window
 
         // Ziel-Magnet: Diese Bedienfläche wird getroffen, wenn jetzt gedrückt wird.
         bool choice = app.Desktop.Phase == DesktopPhase.Choice;
+        bool aimed = app.Desktop.Phase == DesktopPhase.Aimed;
         if (app.Desktop.HoverTarget is { } target)
         {
             var frame = ToDip(target.Bounds).Inflated(6);
             DoubleFrame(frame, Ui.Brush("#FF16A34A"), Brushes.White, 5, 3);
-            if (!choice) Label(target.Name, frame);
+            if (!choice && !aimed) Label(target.Name, frame);
         }
 
-        // Klick-Auswahl: Was beim Loslassen passiert, steht direkt am Ziel – der Blick muss nicht zur Leiste wandern.
-        if (choice && app.Desktop.Nav.Current?.Current is { } item)
+        // Ziel steht / Klick-Auswahl: Was der Taster jetzt bewirkt, steht direkt am Ziel – der Blick muss nicht
+        // zur Leiste wandern.
+        if (choice || aimed)
         {
             var (px, py) = app.Desktop.ChoicePoint;
             var spot = new Rect(px * Scale - 34, py * Scale - 34, 68, 68);
-            Label(item.IsNeutral ? "✕ nicht klicken" : item.Label, spot, fontSize: 28);
+            if (aimed) Label("Drücken: Linksklick  ·  Halten: Auswahl", spot, fontSize: 22);
+            else if (app.Desktop.Nav.Current?.Current is { } item)
+                Label(item.IsNeutral ? "✕ nicht klicken" : item.Label, spot, fontSize: 28);
         }
     }
 
@@ -148,7 +152,7 @@ internal sealed class ScanOverlayWindow : Window
         double w = ActualWidth, h = ActualHeight;
         var p = m.Phase;
         bool xActive = p is DesktopPhase.SweepX or DesktopPhase.FineX;
-        bool yActive = p is DesktopPhase.SweepY or DesktopPhase.FineY or DesktopPhase.Choice;
+        bool yActive = p is DesktopPhase.SweepY or DesktopPhase.FineY or DesktopPhase.Aimed or DesktopPhase.Choice;
         var fine = Ui.Brush("#FF22D3EE");
 
         if (xActive)
@@ -174,7 +178,7 @@ internal sealed class ScanOverlayWindow : Window
         if (yActive)
         {
             Show(_h);
-            _h.Fill = p is DesktopPhase.FineY or DesktopPhase.Choice ? fine : Brushes.White;
+            _h.Fill = p is DesktopPhase.FineY or DesktopPhase.Aimed or DesktopPhase.Choice ? fine : Brushes.White;
             _h.Width = w; _h.Height = t;
             Canvas.SetLeft(_h, 0);
             Canvas.SetTop(_h, m.LineY * Scale - t / 2);

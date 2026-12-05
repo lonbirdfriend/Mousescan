@@ -222,7 +222,8 @@ internal sealed class DockWindow : Window
         if (nav.State == NavState.WaitRelease) return "loslassen";
         var l = nav.Current;
         if (l == null) return "";
-        if (choice) return l.Parked ? "Ende – loslassen: es wird nicht geklickt" : "weiter halten … loslassen klickt so, wie es leuchtet";
+        if (choice) return l.Parked ? "Ende – loslassen: es wird nicht geklickt"
+            : l.Held ? "weiter halten … loslassen klickt so, wie es leuchtet" : "läuft von selbst … drücken klickt so, wie es leuchtet";
         if (l.Parked) return $"Ende – loslassen = {nav.NeutralMeaning}"
             + (nav.Levels.Count == 1 && s.Timing.HideHoldMs > 0 ? $"  ·  {s.Timing.HideHoldMs / 1000.0:0.#} s weiter halten blendet aus" : "");
         if (l.Waiting) return "loslassen – dann läuft die Auswahl von selbst, drücken nimmt";
@@ -245,16 +246,21 @@ internal sealed class DockWindow : Window
             ClickKind.Point => "Stelle übernehmen",
             ClickKind.Drag => "übernehmen",
             ClickKind.Hover => "Zeiger hinsetzen",
+            _ when d.ChoiceAhead => "das Ziel steht",
             _ => "klicken",
         };
+        // Klickart „nach dem Zielen“: die ersten Einträge der Auswahl nennen, damit klar ist, was Halten bringt.
+        var more = d.Settings.Menus.Choice.Select(id => MenuCatalog.Click(id)?.Label).Where(l => l != null).ToList();
+        string held = more.Count == 0 ? "nicht klicken"
+            : string.Join(", ", more.Take(2)) + (more.Count > 2 ? " …" : "") + " zur Auswahl";
         return d.Phase switch
         {
             DesktopPhase.SweepX => ("① Die Linie läuft nach rechts", "Drücken, wenn sie " + goal),
             DesktopPhase.FineX => ("Die Linie steht", "Loslassen: weiter  ·  zu weit? Gedrückt halten – sie läuft langsam zurück"),
             DesktopPhase.SweepY => ("② Die Linie läuft nach unten", "Drücken, wenn sie " + goal
-                + (d.ChoiceAhead ? "  ·  kurz: Linksklick  ·  halten: Rechtsklick, Doppelklick … zur Auswahl"
-                    : d.PendingClick is ClickKind.Point or ClickKind.Drag or ClickKind.Hover ? "" : " – dann wird geklickt")),
+                + (d.ChoiceAhead || d.PendingClick is ClickKind.Point or ClickKind.Drag or ClickKind.Hover ? "" : " – dann wird geklickt")),
             DesktopPhase.FineY => ("Die Linie steht", "Loslassen: " + done + "  ·  zu weit? Gedrückt halten – sie läuft langsam zurück"),
+            DesktopPhase.Aimed => ("③ Das Ziel steht", "Kurz drücken: Linksklick  ·  Gedrückt halten: " + held),
             DesktopPhase.WaitRelease => ("Loslassen", ""),
             _ => ("", ""),
         };

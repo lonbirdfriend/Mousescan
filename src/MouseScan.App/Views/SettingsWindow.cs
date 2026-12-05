@@ -237,9 +237,14 @@ internal sealed class SettingsWindow : Window
 
     private UIElement BuildMouse()
     {
-        var p = Page("Klicken & Scrollen", "Eine senkrechte Linie läuft über den Bildschirm – Drücken hält sie genau dort an. Dann läuft eine waagerechte Linie – Drücken klickt. War die erste Linie schon zu weit: gedrückt halten, dann läuft sie langsam zurück. (Das Tempo der Linien steht unter „Bedienung & Tempo“.)");
-        Check(p, "Klick-Auswahl beim Halten", "Halten & Loslassen: An der zweiten Linie kurz drücken klickt links. Wer gedrückt hält, wählt im selben Moment: Linksklick · Rechtsklick · Doppelklick · Ziehen … laufen, Loslassen nimmt, was leuchtet. Die Einträge stehen unter „Menüs“. Aus: Halten lässt stattdessen auch die zweite Linie langsam zurücklaufen.",
-            () => _s.Mouse.ClickChoice, v => _s.Mouse.ClickChoice = v);
+        var p = Page("Klicken & Scrollen", "Eine senkrechte Linie läuft über den Bildschirm – Drücken hält sie genau dort an. Dann läuft eine waagerechte Linie – Drücken hält auch sie an. War eine Linie schon zu weit: gedrückt halten, dann läuft sie langsam zurück. (Das Tempo der Linien steht unter „Bedienung & Tempo“.)");
+        Combo(p, "Klickart wählen", new[]
+        {
+            (true, "Nach dem Zielen – am Ziel noch einmal drücken"),
+            (false, "Vorher – im Menü, dann wird sofort geklickt"),
+        }, () => _s.Mouse.ClickChoice, v => _s.Mouse.ClickChoice = v);
+        p.Children.Add(Small("Nach dem Zielen: Der Mauszeiger bleibt am Ziel stehen. Noch einmal kurz drücken klickt links; gedrückt halten lässt Linksklick · Rechtsklick · Doppelklick · Ziehen … laufen, Loslassen nimmt, was leuchtet (Einträge: Reiter „Menüs“)."));
+        p.Children.Add(Small("Vorher: Doppelklick, Rechtsklick und Ziehen werden im Menü gewählt; nach der zweiten Linie wird sofort geklickt – ein Druck weniger je Klick."));
         Check(p, "Mauszeiger folgt der Linie (Hover)", "Der Mauszeiger läuft mit der zweiten Linie mit. Webseiten und Programme zeigen dann, was unter ihm liegt – Vorschaubilder, aufklappende Menüs, die Bedienleiste eines Videos.",
             () => _s.Mouse.HoverFollow, v => _s.Mouse.HoverFollow = v);
         Check(p, "Ziel-Magnet", "Knöpfe, Links und Eingabefelder knapp neben dem gewählten Punkt werden umrahmt und sicher getroffen.", () => _s.Mouse.TargetMagnet, v => _s.Mouse.TargetMagnet = v);
@@ -263,7 +268,7 @@ internal sealed class SettingsWindow : Window
             () => _s.Menus.Main, () => _s.Menus.More, MenuCatalog.Actions, MenuSettings.MaxMain);
         MenuEditor(p, "Mehr …", "Läuft von selbst – Platz für alles, was seltener gebraucht wird.",
             () => _s.Menus.More, () => _s.Menus.Main, MenuCatalog.Actions, MenuSettings.MaxMore);
-        MenuEditor(p, "Klick-Auswahl", "Läuft, wenn der Taster an der zweiten Linie gehalten wird. Fest: „Linksklick“ vorn.",
+        MenuEditor(p, "Klick-Auswahl", "Läuft, wenn der Taster am Ziel gehalten wird (Klickart „nach dem Zielen“). Fest: „Linksklick“ vorn.",
             () => _s.Menus.Choice, null, MenuCatalog.Clicks, MenuSettings.MaxChoice);
         var reset = Btn("Menüs auf Standard zurücksetzen", () => { _s.Menus = new MenuSettings(); Refresh(); });
         reset.HorizontalAlignment = HorizontalAlignment.Left;
@@ -502,14 +507,15 @@ internal static class HelpText
         static string Join(IEnumerable<string> ids, IReadOnlyList<MenuEntry> catalog) =>
             string.Join(" · ", ids.Select(id => catalog.FirstOrDefault(e => e.Id == id)?.Label).Where(l => l != null));
         string main = Join(s.Menus.Main, MenuCatalog.Actions), more = Join(s.Menus.More, MenuCatalog.Actions);
-        string choice = hold && s.Mouse.ClickChoice
-            ? "• Klick-Auswahl: An der zweiten Linie kurz drücken = Linksklick. Gedrückt halten: Linksklick · " + Join(s.Menus.Choice, MenuCatalog.Clicks) + "\n" +
-              "  laufen – Loslassen nimmt, was leuchtet (es steht auch direkt am Ziel). Auf ✕ loslassen: es wird nicht geklickt.\n"
-            : "";
-        string back = hold && s.Mouse.ClickChoice
-            ? "• Die Linie bleibt genau dort stehen, wo sie beim Drücken ist. Erste Linie schon zu weit? Gedrückt halten – sie läuft\n" +
-              $"  langsam zurück, Loslassen übernimmt. Sehr lange halten ({S(t.CancelHoldMs)}) bricht ab."
-            : "• Die Linie bleibt genau dort stehen, wo sie beim Drücken ist. Schon zu weit? Gedrückt halten – sie läuft langsam\n" +
+        string second = s.Mouse.ClickChoice ? "Drücken hält sie an – an der Kreuzung steht das Ziel." : "Drücken klickt an der Kreuzung.";
+        string choice = !s.Mouse.ClickChoice ? ""
+            : hold
+            ? "• Das Ziel steht, der Mauszeiger bleibt dort. Noch einmal kurz drücken = Linksklick. Gedrückt halten: Linksklick · " + Join(s.Menus.Choice, MenuCatalog.Clicks) + "\n" +
+              "  laufen – Loslassen nimmt, was leuchtet (es steht auch direkt am Ziel). Auf ✕ loslassen: es wird nicht geklickt.\n" +
+              $"  Ohne Druck passiert nichts; nach {s.Mouse.AimWaitSeconds} s geht es zurück in den Ruhezustand.\n"
+            : "• Das Ziel steht, der Mauszeiger bleibt dort. Linksklick · " + Join(s.Menus.Choice, MenuCatalog.Clicks) + " laufen von selbst –\n" +
+              "  Drücken nimmt, was leuchtet. ✕ klickt nicht.\n";
+        string back = "• Die Linie bleibt genau dort stehen, wo sie beim Drücken ist. Schon zu weit? Gedrückt halten – sie läuft langsam\n" +
               $"  zurück, Loslassen übernimmt. Sehr lange halten ({S(t.CancelHoldMs)}) bricht ab.";
         string hover = s.Mouse.HoverFollow
             ? "• Der Mauszeiger läuft mit der zweiten Linie mit: Webseiten zeigen, was unter ihm liegt (Vorschau, Menüs, Bedienleiste von Videos).\n"
@@ -536,9 +542,9 @@ $"""
 Der blaue Balken am markierten Feld zeigt, wann es weiterspringt. Die Lampe leuchtet, solange der Taster gedrückt ist.
 
 KLICKEN
-{click}  Dann läuft eine waagerechte Linie nach unten. Drücken klickt an der Kreuzung.
-{choice}{back}
-{hover}• Liegt der Punkt auf oder knapp neben einem Knopf, Link oder Feld, wird es grün umrahmt und sicher getroffen.
+{click}  Dann läuft eine waagerechte Linie nach unten. {second}
+{back}
+{choice}{hover}• Liegt der Punkt auf oder knapp neben einem Knopf, Link oder Feld, wird es grün umrahmt und sicher getroffen.
 • Menü: Klicken · {main} · Mehr …
   (Mehr: {more}).
 • Alles unter „Mehr …“ läuft von selbst – auch die Listen der Fenster und Programme: in Ruhe lesen, Drücken nimmt.
@@ -566,7 +572,7 @@ EINRICHTEN
 • Tempo: für jeden Bereich einzeln (Hauptauswahl, Klick-Auswahl, Listen, Linien, Zeilen, Tasten, Buchstaben) – eine
   Vorschau läuft, „Schneller“ und „Langsamer“ stellen es ein.
 • Menüs: Reihenfolge ändern, Einträge herausnehmen, neue aus einer Auswahl mit Beschreibung aufnehmen.
-• Außerdem: Bedienung, Klick-Auswahl, Start mit Windows, anderer Taster.
+• Außerdem: Bedienung, Klickart (vorher oder nach dem Zielen), Start mit Windows, anderer Taster.
 
 FÜR BETREUUNGSPERSONEN
 • Strg + linke Alt + P: Pause ein/aus (endet automatisch nach {s.General.AutoResumeMinutes} min). Strg + linke Alt + E: Einstellungen.

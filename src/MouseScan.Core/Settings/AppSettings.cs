@@ -106,6 +106,7 @@ public sealed class AppSettings
         Mouse.FineSpeedFactor = Math.Clamp(Mouse.FineSpeedFactor, 0.05, 1);
         Mouse.MagnetRadiusPx = Math.Clamp(Mouse.MagnetRadiusPx, 0, 60);
         Mouse.ScrollNotches = Math.Clamp(Mouse.ScrollNotches, 1, 12);
+        Mouse.AimWaitSeconds = Math.Clamp(Mouse.AimWaitSeconds, 5, 120);
         Keyboard.HeightPercent = Math.Clamp(Keyboard.HeightPercent, 20, 70);
         Keyboard.MaxSuggestions = Math.Clamp(Keyboard.MaxSuggestions, 1, 6);
         Keyboard.CharStepPercent = Math.Clamp(Keyboard.CharStepPercent, TempoSettings.Min, TempoSettings.Max);
@@ -212,10 +213,15 @@ public sealed class MouseSettings
     /// <summary>Scroll-Modus: So weit bewegt ein Schritt die Seite (Rasten des Mausrads, 4 ≈ eine halbe Bildschirmseite).</summary>
     public int ScrollNotches { get; set; } = 4;
     /// <summary>
-    /// Klick-Auswahl („Halten &amp; Loslassen“): Wer an der zweiten Linie drückt und gleich loslässt, klickt links.
-    /// Wer gedrückt hält, bekommt die Auswahl Linksklick · Rechtsklick · Doppelklick · Ziehen … – Loslassen nimmt.
+    /// Wann die Klickart gewählt wird.
+    /// true = nach dem Zielen: Nach der zweiten Linie steht das Ziel, der Mauszeiger bleibt dort. Der nächste Druck
+    /// entscheidet – kurz: Linksklick, gedrückt halten: Rechtsklick · Doppelklick · Ziehen … laufen, Loslassen nimmt.
+    /// false = vorher: Die Klickart kommt aus dem Menü, nach der zweiten Linie wird sofort geklickt (ein Druck weniger).
     /// </summary>
     public bool ClickChoice { get; set; } = true;
+    /// <summary>„Ziel steht“: So lange wartet Mouse Scan auf den Druck für die Klick-Auswahl. Danach wird nicht
+    /// geklickt; der Mauszeiger bleibt, wo er ist.</summary>
+    public int AimWaitSeconds { get; set; } = 20;
     /// <summary>Der Mauszeiger folgt der zweiten Linie – Webseiten und Programme zeigen so, was unter dem Zeiger liegt
     /// (Hover: Vorschaubilder, Menüs, Bedienleisten von Videos).</summary>
     public bool HoverFollow { get; set; } = true;
@@ -233,7 +239,7 @@ public sealed class TempoSettings
 
     /// <summary>Hauptauswahl: Klicken · Scrollen · Schreiben … und die Auswahl im Scroll-Modus.</summary>
     public int MenuPercent { get; set; } = 100;
-    /// <summary>Klick-Auswahl an der zweiten Linie: Linksklick · Rechtsklick · Doppelklick …</summary>
+    /// <summary>Klick-Auswahl am Ziel: Linksklick · Rechtsklick · Doppelklick …</summary>
     public int ChoicePercent { get; set; } = 100;
     /// <summary>Listen, die von selbst laufen: „Mehr …“, Fenster, Programme, Befehle und Wörter beim Schreiben.</summary>
     public int ListPercent { get; set; } = 100;

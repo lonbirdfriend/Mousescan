@@ -11,7 +11,10 @@ public enum DesktopPhase
     Menu,
     /// <summary>Linien-Scan: senkrechte Linie läuft, steht (Halten = zurück), waagerechte Linie läuft, steht.</summary>
     SweepX, FineX, SweepY, FineY,
-    /// <summary>Klick-Auswahl: Beide Linien stehen, der Taster wird gehalten – Linksklick · Rechtsklick · … laufen.</summary>
+    /// <summary>Das Ziel steht: Beide Linien stehen, der Mauszeiger steht am Punkt, der Taster ist frei.
+    /// Der nächste Druck entscheidet, wie geklickt wird.</summary>
+    Aimed,
+    /// <summary>Klick-Auswahl am Ziel: Linksklick · Rechtsklick · … laufen.</summary>
     Choice,
     /// <summary>Wartet aufs Loslassen, danach startet die vorgemerkte Folgeaktion.</summary>
     WaitRelease,
@@ -49,9 +52,13 @@ public sealed record DesktopItemTag(string Id);
 /// Wer gedrückt hält, lässt sie langsam zurücklaufen (falls sie schon zu weit war); Loslassen übernimmt.
 /// Dann läuft eine waagerechte Linie von oben nach unten – Drücken (und Loslassen) klickt.
 ///
-/// Klick-Auswahl („Halten &amp; Loslassen“): Wer an der zweiten Linie gedrückt hält, entscheidet in diesem Moment,
-/// wie geklickt wird – Linksklick · Rechtsklick · Doppelklick · Ziehen … laufen, Loslassen nimmt, was leuchtet.
-/// Gleich wieder loslassen bleibt ein ganz normaler Linksklick.
+/// Halten lässt auch die zweite Linie zurücklaufen – das Zielen ist an beiden Linien gleich.
+///
+/// Wann die Klickart gewählt wird, steht in den Einstellungen (<see cref="MouseSettings.ClickChoice"/>):
+/// • vorher – im Menü (Doppelklick, Rechtsklick …); nach der zweiten Linie wird sofort geklickt.
+/// • nach dem Zielen – nach der zweiten Linie steht das Ziel, der Mauszeiger bleibt dort. Der nächste Druck
+///   entscheidet: kurz = Linksklick, gedrückt halten lässt Rechtsklick · Doppelklick · Ziehen … laufen,
+///   Loslassen nimmt, was leuchtet.
 ///
 /// Welche Einträge die Menüs zeigen und in welcher Reihenfolge, steht in den Einstellungen
 /// (<see cref="MenuSettings"/>, Auswahl: <see cref="MenuCatalog"/>).
@@ -115,9 +122,9 @@ public sealed class DesktopController
     private bool HoldStyle => Settings.Timing.Style == InteractionStyle.Wortampel;
     private double ListFactor => Settings.Tempo.ListPercent / 100.0;
 
-    /// <summary>An der zweiten Linie öffnet Halten die Klick-Auswahl – nur beim einfachen „Klicken“; wer im Menü
-    /// schon Doppelklick, Rechtsklick oder Ziehen gewählt hat, hat sich bereits entschieden.</summary>
-    public bool ChoiceAhead => HoldStyle && Settings.Mouse.ClickChoice && PendingClick == ClickKind.Left;
+    /// <summary>Nach dem Zielen folgt die Klick-Auswahl – nur beim einfachen „Klicken“; wer im Menü schon
+    /// Doppelklick, Rechtsklick oder Ziehen gewählt hat, hat sich bereits entschieden.</summary>
+    public bool ChoiceAhead => Settings.Mouse.ClickChoice && PendingClick == ClickKind.Left;
 
     /// <summary>Liefert die Programme als Scan-Felder – von der App gesetzt.</summary>
     public Func<IReadOnlyList<ScanItem>>? ProgramsProvider { get; set; }
@@ -203,7 +210,6 @@ public sealed class DesktopController
                 _coarse = LineY = pos;
                 _fineDir = -dir;
                 Feedback?.Invoke(FeedbackKind.Select);
-                if (ChoiceAhead) { OpenChoice(now); break; }
                 Phase = DesktopPhase.FineY;
                 _fineStart = now + TimeSpan.FromMilliseconds(Settings.Timing.TapMaxMs);
                 UpdateHover();
@@ -211,6 +217,11 @@ public sealed class DesktopController
                 Changed?.Invoke();
                 break;
             }
+            case DesktopPhase.Aimed:
+                // Das Ziel steht schon – dieser Druck wählt nur noch, wie geklickt wird.
+                PressStartedAt = now;
+                OpenChoice(now, held: true);
+                break;
         }
     }
 
@@ -236,7 +247,8 @@ public sealed class DesktopController
                 break;
             case DesktopPhase.FineY:
                 if (LongHold(now)) { Cancel(); break; }
-                ExecuteAt(FixedX ?? 0, LineY);
+                if (ChoiceAhead) Aim(now);
+                else ExecuteAt(FixedX ?? 0, LineY);
                 break;
             case DesktopPhase.WaitRelease:
                 var next = _afterRelease;
@@ -278,6 +290,10 @@ public sealed class DesktopController
                 LineY = FinePos(now, Height);
                 UpdateHover();
                 MovePointer();
+                break;
+            case DesktopPhase.Aimed:
+                // Niemand drückt mehr: Der Zeiger bleibt, wo er ist, es wird nicht geklickt.
+                if ((now - _phaseStart).TotalSeconds >= Settings.Mouse.AimWaitSeconds) Cancel();
                 break;
         }
     }
@@ -414,19 +430,32 @@ public sealed class DesktopController
     public (int X, int Y) ChoicePoint => _choicePoint;
 
     /// <summary>
-    /// Beide Linien stehen, der Taster ist gedrückt: Die Auswahl läuft, solange gehalten wird. „Linksklick“ bleibt
-    /// eine volle Feldlänge stehen – kurz tippen und ruhiges Loslassen bedeuten beide dasselbe.
+    /// Die zweite Linie ist losgelassen: Das Ziel steht fest, der Mauszeiger bleibt dort (Hover).
+    /// „Halten &amp; Loslassen“: Jetzt ist der Taster frei – der nächste Druck öffnet die Auswahl.
+    /// „Nur Tippen“: Die Auswahl läuft sofort von selbst, Drücken nimmt.
     /// </summary>
-    private void OpenChoice(TimeSpan now)
+    private void Aim(TimeSpan now)
     {
-        Phase = DesktopPhase.Choice;
         UpdateHover();
         _choiceTarget = HoverTarget;
         _choicePoint = TargetSnap.ClickPoint(_choiceTarget, FixedX ?? 0, LineY);
         MovePointer();
+        if (!HoldStyle) { OpenChoice(now, held: false); return; }
+        Phase = DesktopPhase.Aimed;
+        _phaseStart = now;
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Die Auswahl am Ziel. Gehalten läuft sie, solange gedrückt wird; „Linksklick“ bleibt dabei eine volle
+    /// Feldlänge stehen – kurz tippen und ruhiges Loslassen bedeuten beide dasselbe.
+    /// </summary>
+    private void OpenChoice(TimeSpan now, bool held)
+    {
+        Phase = DesktopPhase.Choice;
         double factor = Settings.Tempo.ChoicePercent / 100.0;
         int first = Math.Max(Settings.Timing.TapMaxMs, (int)((Settings.Timing.StepMs + Settings.Timing.FirstItemExtraMs) * factor));
-        Nav.Open(ChoiceItems(), now, held: true, ClickChoiceTag.I, firstStepMs: first, stepFactor: factor);
+        Nav.Open(ChoiceItems(), now, held, ClickChoiceTag.I, firstStepMs: first, stepFactor: factor);
     }
 
     /// <summary>„Linksklick“ ist immer das erste Feld; danach die eingestellten Einträge. Das Schlussfeld ✕ klickt nicht.</summary>
@@ -463,14 +492,15 @@ public sealed class DesktopController
     private static ScanItem ChoiceItem(string id, string label, string speak, Action execute) =>
         new() { Label = label, Speak = speak, Tag = new DesktopItemTag(id), Execute = execute };
 
-    private void FinishChoice(ClickKind kind)
+    /// <summary>Geklickt wird erst, wenn der Taster wieder frei ist („Nur Tippen“: Drücken nimmt, Loslassen klickt).</summary>
+    private void FinishChoice(ClickKind kind) => Then(_ =>
     {
         var (x, y) = _choicePoint;
         var target = _choiceTarget;
         ToIdle();
         if (kind == ClickKind.Hover) PointerMove?.Invoke(x, y);
         else Click?.Invoke(kind, x, y, target);
-    }
+    });
 
     /// <summary>
     /// Hover: Der Mauszeiger läuft mit der zweiten Linie mit. Webseiten und Programme reagieren darauf wie auf eine
@@ -518,7 +548,7 @@ public sealed class DesktopController
     private void UpdateHover()
     {
         ScreenElement? t = null;
-        if (UseMagnet && FixedX is { } fx && Phase is DesktopPhase.SweepY or DesktopPhase.FineY or DesktopPhase.Choice)
+        if (UseMagnet && FixedX is { } fx && Phase is DesktopPhase.SweepY or DesktopPhase.FineY or DesktopPhase.Aimed or DesktopPhase.Choice)
             t = TargetSnap.Find(_targets, fx, LineY, Settings.Mouse.MagnetRadiusPx);
         if (ReferenceEquals(t, HoverTarget)) return;
         HoverTarget = t;

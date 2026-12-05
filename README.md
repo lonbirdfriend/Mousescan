@@ -12,13 +12,14 @@ PC mit nur einer Taste **so effizient wie möglich** zu bedienen: Für den Anfan
 Bewegung des Tasters nimmt, was gerade leuchtet*). Wer geübt ist, stellt sich Tempo und Menüs selbst zusammen – auch
 das nur mit dem Taster.
 
-Zum Klicken läuft eine Linie über den Bildschirm – drücken hält sie an, eine zweite Linie bestimmt die Höhe, und es
-wird geklickt. Kleine Knöpfe und Links zieht ein **Ziel-Magnet** an, damit man nicht pixelgenau treffen muss. Zum
+Zum Klicken läuft eine Linie über den Bildschirm – drücken hält sie an, eine zweite Linie bestimmt die Höhe, und das
+Ziel steht. Kleine Knöpfe und Links zieht ein **Ziel-Magnet** an, damit man nicht pixelgenau treffen muss. Zum
 Schreiben gibt es die **Wortampel**, eine Ein-Taster-Tastatur nach dem T9-Prinzip mit Ampelfarben und Wortvorhersage.
 
 - 🖱 **Klicken** – Linien-Scan mit Ziel-Magnet, Seite zurück
-- 🎯 **Klick-Auswahl im Moment des Klicks** – kurz drücken klickt links; wer gedrückt hält, wählt *Rechtsklick ·
-  Doppelklick · Ziehen · Zeigen* und lässt los, wenn das Richtige leuchtet
+- 🎯 **Erst zielen, dann wählen** – steht das Ziel, klickt ein kurzer Druck links; wer gedrückt hält, wählt
+  *Rechtsklick · Doppelklick · Ziehen · Zeigen* und lässt los, wenn das Richtige leuchtet. Wer lieber vorher im Menü
+  wählt, stellt das um
 - 👆 **Hover** – der Mauszeiger folgt der Linie: Webseiten zeigen Vorschaubilder, Menüs und die Bedienleiste von
   Videos (z. B. YouTube) wie bei einer echten Maus
 - ⇕ **Scrollen** – eigener Scroll-Modus: kurz tippen blättert weiter, die Scroll-Stelle ist markiert
@@ -42,7 +43,8 @@ Schreiben gibt es die **Wortampel**, eine Ein-Taster-Tastatur nach dem T9-Prinzi
 
 ![Klicken – Ruhezustand](docs/img/klicken-ruhe.png)
 ![Klicken – die Linie läuft](docs/img/klicken-linie.png)
-![Klick-Auswahl – an der zweiten Linie gedrückt halten](docs/img/klick-auswahl.png)
+![Das Ziel steht – der nächste Druck entscheidet, wie geklickt wird](docs/img/klick-ziel.png)
+![Klick-Auswahl – am Ziel gedrückt halten](docs/img/klick-auswahl.png)
 ![Scroll-Modus](docs/img/scrollen.png)
 ![Wortampel – Farbzeilen laufen](docs/img/wortampel-zeilen.png)
 ![Wortampel – Wortvorschläge](docs/img/wortampel-woerter.png)
@@ -56,8 +58,10 @@ Die Bilder erzeugt die App selbst mit Beispieldaten: `MouseScan.exe --screenshot
 
 ## Installation
 
-1. Unter **Releases** `MouseScan-win-Setup.exe` herunterladen und doppelklicken – fertig.
-   (Keine Adminrechte, .NET muss nicht installiert sein.)
+1. **[⬇ MouseScan-win-Setup.exe herunterladen](https://github.com/lonbirdfriend/Mousescan/releases/latest/download/MouseScan-win-Setup.exe)**
+   und doppelklicken – fertig. Keine Adminrechte, .NET muss nicht installiert sein; Mouse Scan startet danach von
+   selbst. (Alle Versionen: [Releases](https://github.com/lonbirdfriend/Mousescan/releases). Der „Source code“ dort
+   ist nur der Quelltext – zum Benutzen braucht man ihn nicht.)
 2. Beim ersten Start führt die **Einrichtung** durch drei Fragen – komplett mit dem Taster: Taster zweimal drücken,
    dann läuft die Auswahl (Tempo, Bedienart, Start mit Windows) langsam von selbst, und Drücken nimmt, was leuchtet.
    Später jederzeit wieder über *Mehr … → Einrichten* – dort lässt sich alles anpassen (siehe
@@ -79,20 +83,26 @@ Deinstallieren: Windows-Einstellungen → Apps → Mouse Scan.
 
 1. Taster **kurz tippen** – eine senkrechte Linie läuft nach rechts.
 2. **Drücken**, wenn sie über dem Ziel ist – eine waagerechte Linie läuft nach unten.
-3. **Drücken**, wenn sie über dem Ziel ist – es wird geklickt. Liegt ein Knopf oder Link knapp daneben, wird er grün
-   eingerahmt und getroffen (Ziel-Magnet).
+3. **Drücken**, wenn sie über dem Ziel ist – **das Ziel steht**, der Mauszeiger bleibt dort. Liegt ein Knopf oder Link
+   knapp daneben, wird er grün eingerahmt und getroffen (Ziel-Magnet).
+4. **Noch einmal kurz drücken** – es wird geklickt (Linksklick).
 
-**Klick-Auswahl:** Beim dritten Schritt entscheidet sich, *wie* geklickt wird. Kurz drücken und loslassen ist ein
-Linksklick. Wer **gedrückt hält**, sieht direkt am Ziel und in der Leiste *Linksklick · Rechtsklick · Doppelklick ·
-Ziehen · Zeigen* laufen – **loslassen** nimmt, was leuchtet. Bis zum Ende gehalten („✕ nicht klicken“) passiert nichts.
-„Ziehen“ nimmt die Stelle als Start und lässt die Linien noch einmal für das Ziel laufen.
+Die Linie bleibt genau dort stehen, wo sie beim Drücken ist. War sie schon zu weit: Taster **gedrückt halten** – sie
+läuft langsam zurück, Loslassen übernimmt. Das gilt für beide Linien. Sehr langes Halten bricht ab.
 
-**Hover:** Während die zweite Linie läuft, folgt ihr der Mauszeiger. Webseiten und Programme reagieren darauf wie auf
-eine echte Maus – Vorschaubilder, aufklappende Menüs, die Bedienleiste eines Videos. „Zeigen“ in der Klick-Auswahl
-lässt den Zeiger dort stehen, ohne zu klicken.
+**Klick-Auswahl:** Beim vierten Schritt entscheidet sich, *wie* geklickt wird. Wer am Ziel **gedrückt hält**, sieht
+direkt am Ziel und in der Leiste *Linksklick · Rechtsklick · Doppelklick · Ziehen · Zeigen* laufen – **loslassen**
+nimmt, was leuchtet. Bis zum Ende gehalten („✕ nicht klicken“) passiert nichts. „Ziehen“ nimmt die Stelle als Start
+und lässt die Linien noch einmal für das Ziel laufen. Wer am Ziel gar nicht mehr drückt, klickt nicht – nach 20 s
+ist Mouse Scan wieder im Ruhezustand.
 
-Die Linie bleibt genau dort stehen, wo sie beim Drücken ist. War die erste Linie schon zu weit: Taster **gedrückt
-halten** – sie läuft langsam zurück, Loslassen übernimmt. Sehr langes Halten bricht ab.
+**Klickart vorher wählen:** Wer fast nur links klickt, kann unter *Einrichten → Klicken* (oder *Einstellungen →
+Klicken*) auf „vorher“ umstellen. Dann wird nach der zweiten Linie sofort geklickt – ein Druck weniger –, und
+Doppelklick, Rechtsklick und Ziehen kommen wie gewohnt aus dem Menü.
+
+**Hover:** Während die zweite Linie läuft, folgt ihr der Mauszeiger, und am Ziel bleibt er stehen. Webseiten und
+Programme reagieren darauf wie auf eine echte Maus – Vorschaubilder, aufklappende Menüs, die Bedienleiste eines
+Videos. „Zeigen“ in der Klick-Auswahl lässt den Zeiger dort stehen, ohne zu klicken.
 
 **Alles andere:** Taster **halten** – in der Leiste laufen *Klicken · Scrollen · Schreiben · Seite zurück ·
 Doppelklick · Rechtsklick · Mehr …* – **loslassen** nimmt, was leuchtet. Wer bis zum Ende hält, landet auf
@@ -127,8 +137,8 @@ das nächste vor („guten“ → „Morgen“). Ein Vorschlag schreibt das ganz
 mit, was oft geschrieben wird.
 
 In der Bedienart **„Nur Tippen“** läuft alles von selbst, und jedes Drücken nimmt, was gerade leuchtet – für alle,
-denen Halten schwerfällt (Ausblenden dort: Taster aus dem Ruhezustand 3 s halten; Drücken an der zweiten Linie klickt
-sofort, Doppel- und Rechtsklick stehen im Menü). Die komplette Anleitung steht in der App unter
+denen Halten schwerfällt (Ausblenden dort: Taster aus dem Ruhezustand 3 s halten; steht das Ziel, läuft die
+Klick-Auswahl von selbst, und Drücken nimmt). Die komplette Anleitung steht in der App unter
 *Einstellungen → Hilfe*.
 
 ## Selbst anpassen
@@ -145,7 +155,7 @@ Zu jedem Bereich läuft eine **Vorschau** im eingestellten Tempo; *Schneller* un
 | Bereich | Was dort läuft |
 |---|---|
 | Hauptauswahl | Klicken · Scrollen · Schreiben … (beim Halten) |
-| Klick-Auswahl | Linksklick · Rechtsklick · Doppelklick … (beim Halten an der zweiten Linie) |
+| Klick-Auswahl | Linksklick · Rechtsklick · Doppelklick … (beim Halten am Ziel) |
 | Listen | „Mehr …“, Fenster, Programme, Befehle und Wörter beim Schreiben |
 | Linien | die beiden Linien beim Klicken |
 | Tastatur: Zeilen / Tasten / Buchstaben | die drei Ebenen der Wortampel |
@@ -219,7 +229,9 @@ Prüfung „Bauen und Testen“ muss bestanden sein, kein Force-Push, kein Lösc
 freigeben, dort „Required approvals“ auf 1 setzen (den eigenen Pull Request kann man auf GitHub nicht selbst freigeben).
 
 Jeder Pull Request baut außerdem probeweise den Installer (Prüfung „Installer (Probe)“). Die `Setup.exe` dieses
-Stands liegt fünf Tage als Artefakt am CI-Lauf und lässt sich so vor dem Mergen ausprobieren.
+Stands liegt fünf Tage als Artefakt am CI-Lauf und lässt sich so vor dem Mergen ausprobieren. Dieselbe Prüfung liest
+auch die Skripte des Release-Workflows ein (`build/check-workflows.ps1`), damit ein Fehler dort nicht erst beim
+Veröffentlichen auffällt.
 
 ### Release veröffentlichen
 
@@ -233,7 +245,9 @@ git push origin v0.2.0
 ```
 
 GitHub Actions prüft Version und Stand (nur `main`), testet, erzeugt mit [Velopack](https://velopack.io) den Installer
-und veröffentlicht das Release samt Update-Feed. Installierte Versionen holen es sich von selbst; die Update-Quelle
+und veröffentlicht das Release samt Update-Feed. Erst dann erscheint unter *Releases* die `MouseScan-win-Setup.exe`
+– ein Tag allein zeigt dort nur den Quelltext als ZIP. Schlägt der Lauf fehl (Reiter *Actions*), gibt es kein
+Release; nach der Korrektur eine neue Version taggen. Installierte Versionen holen es sich von selbst; die Update-Quelle
 wird beim Bauen automatisch auf dieses Repository gesetzt. Eine Version mit Zusatz (`v0.3.0-beta.1`) wird als
 Vorabversion veröffentlicht und nur an Installationen verteilt, die „Vorabversionen erhalten“ eingeschaltet haben.
 
