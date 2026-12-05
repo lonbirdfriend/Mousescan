@@ -41,6 +41,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      # Dieselben Skripte benutzt der Release-Workflow – hier laufen sie bei jedem Pull Request mit.
+      - name: Release-Skripte prüfen
+        shell: pwsh
+        run: |
+          $v = ./build/release-version.ps1 -Ref v1.2.3-beta.1
+          if ($v -ne '1.2.3-beta.1') { throw "Unerwartete Version: $v" }
+          ./build/check-workflows.ps1
       - name: Installer packen
         shell: pwsh
         run: ./build/pack.ps1 -Version "0.0.${{ github.run_number }}" -RepoUrl "${{ github.server_url }}/${{ github.repository }}"

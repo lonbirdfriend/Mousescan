@@ -55,7 +55,7 @@ public static class MenuCatalog
         new("desktop", "Desktop zeigen", "Desktop zeigen", "alle Fenster verkleinern und wieder herstellen", System: SystemAction.ShowDesktop),
     };
 
-    /// <summary>Für die Klick-Auswahl an der zweiten Linie (nach dem festen „Linksklick“).</summary>
+    /// <summary>Für die Klick-Auswahl am Ziel (nach dem festen „Linksklick“).</summary>
     public static readonly IReadOnlyList<MenuEntry> Clicks = new MenuEntry[]
     {
         new("right", "Rechtsklick", "Rechtsklick", "rechts klicken – öffnet das Kontextmenü", Click: ClickKind.Right),
