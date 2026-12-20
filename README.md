@@ -2,9 +2,10 @@
 
 **Assistive Software: den ganzen Computer – Windows-PC oder Mac – mit nur einem Taster bedienen.**
 
-![Mouse Scan in 30 Sekunden](docs/img/promo.gif)
+![Drei Tastaturen, ein Text: „Bin gleich da“ – mit Wortampel, QWERTZ und Morse geschrieben](docs/img/trailer.gif)
 
-<sub>Das Video in voller Qualität: [docs/media/mousescan-promo.mp4](docs/media/mousescan-promo.mp4)</sub>
+<sub>Ausschnitt aus dem Trailer. Der ganze Trailer (55 s, mit Ton): [docs/media/mousescan-trailer.mp4](docs/media/mousescan-trailer.mp4) –
+alles echte Bedienung in Echtzeit; der Ton entsteht aus den Drücken und Schritten der Markierung.</sub>
 
 Mouse Scan ist für Menschen gemacht, die Maus und Tastatur nicht oder nur mit Mühe benutzen können – wegen einer
 körperlichen Behinderung, einer Erkrankung oder im hohen Alter. Ein einziger Taster genügt (auch ein Kopf-, Fuß- oder
@@ -273,11 +274,12 @@ dotnet run --project src/MouseScan.App
 ./build/pack.ps1 -Version 0.2.0        # lokaler Installer nach artifacts/releases
 ```
 
-Bilder und Video für die Doku erzeugt die App selbst (das Video braucht `ffmpeg` im PATH):
+Bilder und Trailer für die Doku erzeugt die App selbst (der Trailer braucht `ffmpeg` im PATH und Python mit numpy
+für den Ton):
 
 ```powershell
 src/MouseScan.App/bin/Debug/net10.0-windows/MouseScan.exe --screenshots artifacts/bilder
-src/MouseScan.App/bin/Debug/net10.0-windows/MouseScan.exe --promo artifacts/promo/mousescan-promo.mp4
+./build/trailer.ps1 -Out artifacts/trailer/mousescan-trailer.mp4
 ```
 
 | Ordner | Inhalt |
@@ -287,7 +289,7 @@ src/MouseScan.App/bin/Debug/net10.0-windows/MouseScan.exe --promo artifacts/prom
 | `src/MouseScan.Mac` | Mac-Fassung (Avalonia): Leiste, Linien, Einrichtung, Einstellungen, Menüleisten-Symbol, Updates |
 | `src/MouseScan.Mac.Native` | macOS-Systemzugriff: Event-Tap für den Taster, CGEvent (Klicks, Tasten), Bedienungshilfen (AX), AppKit |
 | `tests/` | xUnit-Tests des Kerns |
-| `build/` | Paketierung (`pack.ps1`, Mac: `pack-mac.sh`), Icon-Erzeugung, Release-Text |
+| `build/` | Paketierung (`pack.ps1`, Mac: `pack-mac.sh`), Icon-Erzeugung, Release-Text, Trailer (`trailer.ps1`, Ton: `trailer-musik.py`) |
 | `.github/workflows` | CI (Build + Test) und Release (Installer + Update-Feed) |
 
 ### Änderungen einbringen
