@@ -9,7 +9,7 @@ namespace MouseScan.Mac.Native;
 /// ohne sie lässt sich kein Tap anlegen; <see cref="Active"/> bleibt dann false, und <see cref="Refresh"/> versucht
 /// es später erneut (sobald die Berechtigung erteilt ist).
 ///
-/// Außerdem: ⌃⌥P schaltet Pause, ⌃⌥S öffnet die Einstellungen (für Betreuende, wie Strg+Alt+P/S unter Windows).
+/// Außerdem: ⌃⌥P schaltet Pause, ⌃⌥S öffnet die Einstellungen (für Assistierende, wie Strg+Alt+P/S unter Windows).
 /// </summary>
 public sealed unsafe class MacSwitchTap : IDisposable
 {
@@ -47,7 +47,7 @@ public sealed unsafe class MacSwitchTap : IDisposable
 
     public bool RawDown { get; private set; }
 
-    /// <summary>In der Pause durch Betreuende wird der Taster nicht abgefangen.</summary>
+    /// <summary>In der Pause durch Assistierende wird der Taster nicht abgefangen.</summary>
     public volatile bool Paused;
 
     public void Configure(AppSettings s)

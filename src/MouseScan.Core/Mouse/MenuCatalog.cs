@@ -17,12 +17,13 @@ public sealed record MenuEntry(string Id, string Label, string Speak, string Des
 public static class MenuCatalog
 {
     public const string Setup = "setup";
+    public const string Sounds = "sounds";
 
     /// <summary>Für die Hauptauswahl und „Mehr …“.</summary>
     public static readonly IReadOnlyList<MenuEntry> Actions = new MenuEntry[]
     {
         new("scroll", "⇕ Scrollen", "scrollen", "Seite hoch und runter bewegen – zum Lesen"),
-        new("keyboard", "Schreiben", "schreiben", "die Tastatur (Wortampel) öffnen"),
+        new("keyboard", "Schreiben", "schreiben", "die Bildschirmtastatur öffnen"),
         new("back", "← Seite zurück", "eine Seite zurück", "im Internet eine Seite zurück", System: SystemAction.Back),
         new("double", "Doppelklick", "Doppelklick", "mit den Linien zielen, dann doppelt klicken – öffnet Dateien und Ordner", Click: ClickKind.Double),
         new("right", "Rechtsklick", "Rechtsklick", "mit den Linien zielen, dann rechts klicken – öffnet das Kontextmenü", Click: ClickKind.Right),
@@ -45,7 +46,8 @@ public static class MenuCatalog
         new("playpause", "⏯ Wiedergabe", "Wiedergabe oder Pause", "Musik oder Video anhalten und fortsetzen", System: SystemAction.PlayPause),
         new("volup", "🔊 Lauter", "lauter", "den Ton lauter stellen", System: SystemAction.VolumeUp, Repeat: true),
         new("voldown", "🔉 Leiser", "leiser", "den Ton leiser stellen", System: SystemAction.VolumeDown, Repeat: true),
-        new("mute", "🔇 Ton aus/an", "Ton aus oder an", "den Ton stumm schalten und wieder einschalten", System: SystemAction.Mute),
+        new("mute", "🔇 Lautsprecher aus/an", "Lautsprecher aus oder an", "den Computer stumm schalten und wieder laut", System: SystemAction.Mute),
+        new(Sounds, "♪ Töne an/aus", "Töne ein oder aus", "die kurzen Töne von Mouse Scan bei jedem Schritt und jeder Auswahl ein- oder ausschalten"),
         new("zoomin", "Größer", "größer", "Seite und Schrift vergrößern", System: SystemAction.ZoomIn, Repeat: true),
         new("zoomout", "Kleiner", "kleiner", "Seite und Schrift verkleinern", System: SystemAction.ZoomOut, Repeat: true),
         new("enter", "↵ Enter", "Enter", "bestätigen, z. B. eine Eingabe oder einen Knopf", System: SystemAction.Enter),
@@ -67,7 +69,7 @@ public static class MenuCatalog
     };
 
     public static readonly IReadOnlyList<string> DefaultMain = new[] { "scroll", "keyboard", "back", "double", "right" };
-    public static readonly IReadOnlyList<string> DefaultMore = new[] { "drag", "windows", "programs", "esc", "close", "sleep", Setup };
+    public static readonly IReadOnlyList<string> DefaultMore = new[] { "drag", "windows", "programs", "esc", "close", "sleep", Sounds, Setup };
     public static readonly IReadOnlyList<string> DefaultChoice = new[] { "right", "double", "drag", "hover" };
 
     public static MenuEntry? Action(string id) => Actions.FirstOrDefault(e => e.Id == id);

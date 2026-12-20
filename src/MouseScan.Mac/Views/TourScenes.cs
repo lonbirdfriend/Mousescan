@@ -3,6 +3,11 @@ using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Layout;
 using Avalonia.Media;
+using MouseScan.Core;
+using MouseScan.Core.Keyboard;
+using MouseScan.Core.Mouse;
+using MouseScan.Core.Prediction;
+using MouseScan.Core.Scanning;
 using MouseScan.Core.Settings;
 using MouseScan.Core.Setup;
 
@@ -32,13 +37,14 @@ internal abstract class TourScene
 
     /// <summary>Das Bild zu einem Schritt der Einführung – oder keines.</summary>
     /// <param name="variant">Was gerade markiert ist (Klickart, Tastatur), sonst die aktuelle Einstellung.</param>
-    public static TourScene? For(SetupStep step, string variant, bool found) => step switch
+    /// <param name="settings">Die Einstellungen der Einrichtung (Tempo, Bedienart) – die Schreib-Vorschau richtet sich danach.</param>
+    public static TourScene? For(SetupStep step, string variant, bool found, AppSettings? settings = null) => step switch
     {
         SetupStep.Switch => new WelcomeScene(found) { Id = $"welcome:{found}" },
         SetupStep.TourRule => new RuleScene { Id = "rule" },
-        SetupStep.TourClick => new ClickScene(variant == "before") { Id = $"click:{variant}" },
+        SetupStep.TourClick => new ClickScene(variant == "before", settings?.Timing.Style == InteractionStyle.Tap) { Id = $"click:{variant}" },
         SetupStep.TourScroll => new ScrollScene { Id = "scroll" },
-        SetupStep.TourWrite => new WriteScene(Enum.TryParse<KeyboardKind>(variant, out var k) ? k : KeyboardKind.Wortampel) { Id = $"write:{variant}" },
+        SetupStep.TourWrite => new WriteScene(Enum.TryParse<KeyboardKind>(variant, out var k) ? k : KeyboardKind.Wortampel, settings) { Id = $"write:{variant}" },
         SetupStep.TourWords => new WordsScene(variant != "words-off") { Id = $"words:{variant != "words-off"}" },
         SetupStep.TourHide => new HideScene { Id = "hide" },
         _ => null,
@@ -219,7 +225,8 @@ internal sealed class ClickScene : TourScene
     private const double TX = 512, TY = 212;   // Mitte von „Speichern“
     private readonly double _off, _loop;
 
-    public ClickScene(bool before)
+    /// <param name="tap">„Nur Tippen“: am Ziel läuft die Klick-Auswahl von selbst (kein Halten).</param>
+    public ClickScene(bool before, bool tap = false)
     {
         _before = before;
         _off = before ? 1500 : 0;
@@ -229,7 +236,7 @@ internal sealed class ClickScene : TourScene
         Add(Box(SW, SH, Paper, 12), SX, SY);
         Add(Box(SW, 30, PaperDim, 12, child: new TextBlock
         {
-            Text = "Brief an Oma – Textprogramm", FontSize = 14, Foreground = Ink, Margin = new Thickness(14, 6, 0, 0),
+            Text = "Einladung zum Geburtstag – Textprogramm", FontSize = 14, Foreground = Ink, Margin = new Thickness(14, 6, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Left,
         }), SX, SY);
         double[] widths = { 420, 460, 380, 440, 300 };
@@ -245,6 +252,7 @@ internal sealed class ClickScene : TourScene
         // Links: die Schritte
         var names = before
             ? new[] { "1  Klickart wählen", "2  Linie →  drücken", "3  Linie ↓  drücken", "4  Klick!" }
+            : tap ? new[] { "1  Linie →  drücken", "2  Linie ↓  drücken", "3  Auswahl läuft", "    drücken nimmt" }
             : new[] { "1  Linie →  drücken", "2  Linie ↓  drücken", "3  kurz drücken: Klick", "    halten: Auswahl" };
         _steps = names.Select((n, i) => Add(new TextBlock { Text = n, FontSize = 15, Foreground = Dim, Width = 180 }, 8, 34 + i * 34)).ToArray();
 
@@ -377,118 +385,131 @@ internal sealed class ScrollScene : TourScene
     }
 }
 
-/// <summary>Schreiben: „hallo“ – je nach Tastatur über Ampel, QWERTZ-Reihen oder Morsezeichen.</summary>
+/// <summary>
+/// Schreiben: die echte Tastatur-Leiste (<see cref="DockView"/>) mit den gewählten Einstellungen – ein Pilot bedient sie
+/// wie ein Mensch mit einem Taster und schreibt „hallo“. Darüber steht, was gerade passiert. So sieht die Vorschau
+/// genau aus wie die Tastatur später, und das Prinzip (halten → loslassen nimmt → drücken nimmt) ist zu sehen.
+/// </summary>
 internal sealed class WriteScene : TourScene
 {
     private const string Word = "hallo";
-    private readonly KeyboardKind _kind;
-    private readonly TextBlock _text;
-    private readonly List<(Border Row, Dictionary<char, Border> Keys)> _rows = new();
-    private readonly TextBlock? _code, _letter;
-    private readonly Lamp _lamp;
-    private readonly List<(double Start, double End, char Letter)> _plan = new();
-    private readonly double _loop;
+    private const double StepMs = 15, RestMs = 2600;
+    private readonly AppSettings _settings;
+    // So groß wie die Leiste auf einem kleinen Bildschirm – verkleinert bleiben die Buchstaben gut lesbar.
+    private readonly DockView _view = new() { Width = 1040, Height = 330 };
+    private readonly TextBlock _goal, _now;
+    private AppController _app = null!;
+    private TypingPilot _pilot = null!;
+    private double _simulated, _base, _doneAt;
+    private bool _dirty;
 
-    public WriteScene(KeyboardKind kind)
+    public WriteScene(KeyboardKind kind, AppSettings? settings = null)
     {
-        _kind = kind;
-        Add(Box(330, 58, Paper, 12, Blue, 3), 16, 26);
-        _text = Add(new TextBlock { FontSize = 30, FontWeight = FontWeight.SemiBold, Foreground = Ink, Width = 300 }, 34, 34);
-        string hint = kind switch
-        {
-            KeyboardKind.Qwertz => "Reihe wählen → Taste wählen",
-            KeyboardKind.Morse => "kurz = ·   lang = −\nPause schreibt den Buchstaben",
-            _ => "Farbe → Taste → Buchstabe\ndie wenigsten Schritte",
-        };
-        Add(new TextBlock { Text = hint, FontSize = 18, Foreground = Dim, Width = 330 }, 18, 104);
-        _lamp = new Lamp(this, 60, 170);
+        _settings = (settings ?? new AppSettings()).Clone();
+        _settings.Keyboard.Kind = kind;
+        _settings.Keyboard.WordPrediction = false;     // nur Buchstaben – die Wörter zeigt die nächste Seite
+        _settings.Feedback.Sounds = false;
+        _settings.Normalize();
+        _view.ApplyTheme(Theme.For(_settings));
+        _view.FontFamily = Theme.For(_settings).Font;
 
-        if (kind == KeyboardKind.Morse)
-        {
-            Add(Box(470, 224, Chip, 18, ChipLine, 1.5), 386, 22);
-            _code = Add(new TextBlock { FontSize = 64, FontWeight = FontWeight.Bold, Foreground = Yellow, Width = 470, TextAlignment = TextAlignment.Center }, 386, 44);
-            _letter = Add(new TextBlock { FontSize = 54, FontWeight = FontWeight.Bold, Foreground = White, Width = 470, TextAlignment = TextAlignment.Center }, 386, 140);
-            double t = 400;
-            foreach (char c in Word)
-            {
-                double len = Core.Keyboard.MorseCode.CodeOf(c.ToString())!.Length * 380 + 800;
-                _plan.Add((t, t + len, c));
-                t += len;
-            }
-            _loop = t + 1800;
-            return;
-        }
-
-        string[][] rows = kind == KeyboardKind.Qwertz
-            ? new[] { new[] { "qwertzuiopü" }, new[] { "asdfghjklöä" }, new[] { "yxcvbnm" } }
-            : new[] { new[] { "abcdefgh" }, new[] { "ijklmnop" }, new[] { "qrstuvwxyz" } };
-        string[] colors = { "#FF16A34A", "#FFEAB308", "#FFDC2626" };
-        for (int r = 0; r < 3; r++)
-        {
-            string letters = rows[r][0];
-            double indent = kind == KeyboardKind.Qwertz ? r * 18 : 0;
-            double keyW = kind == KeyboardKind.Qwertz ? 38 : 44;
-            var band = Add(Box(472, 66, Brushes.Transparent, 14, ChipLine, 1.5), 384, 18 + r * 78);
-            Add(new Ellipse { Width = 30, Height = 30, Fill = Ui.Brush(colors[r]) }, 396, 36 + r * 78);
-            var keys = new Dictionary<char, Border>();
-            for (int i = 0; i < letters.Length; i++)
-                keys[letters[i]] = Add(Key(letters[i].ToString(), keyW - 4, 46, 20), 438 + indent + i * keyW, 28 + r * 78);
-            _rows.Add((band, keys));
-        }
-        double s = 400;
-        foreach (char c in Word)
-        {
-            _plan.Add((s, s + 1500, c));
-            s += 1500;
-        }
-        _loop = s + 1800;
+        _goal = Add(new TextBlock { FontSize = 17, FontWeight = FontWeight.SemiBold, Foreground = White, Width = 400 }, 6, 6);
+        _now = Add(new TextBlock { FontSize = 17, Foreground = Yellow, Width = 464, TextAlignment = TextAlignment.Right }, 410, 6);
+        Add(new Viewbox { Width = W, Height = H - 40, Stretch = Stretch.Uniform, Child = _view }, 0, 38);
+        Restart(0);
     }
+
+    private void Restart(double at)
+    {
+        var layouts = LayoutStore.LoadAll(null);
+        var kb = new KeyboardController(_settings, LayoutStore.For(layouts, _settings.Keyboard), new WordPredictor()) { Layers = layouts };
+        _app = new AppController(kb, new DesktopController(_settings), _settings);
+        _app.SetMode(AppMode.Keyboard);
+        _pilot = new TypingPilot(_app, Word) { StartDelayMs = 700 };
+        _base = at;
+        _simulated = at;
+        _doneAt = -1;
+        _dirty = true;
+    }
+
+    /// <summary>Läuft „Selbst ausprobieren“, zeigt das Bild diese Tastatur (bedient vom eigenen Taster) statt des Piloten.</summary>
+    public KeyboardPractice? Practice { get; set; }
+    /// <summary>Die Uhr des Tasters – beim Ausprobieren gilt sie statt der Bild-Zeit.</summary>
+    public TimeSpan LiveNow { get; set; }
+
+    private AppController? _shown;
 
     public override void Update(double ms)
     {
-        double t = ms % _loop;
-        int done = _plan.Count(p => t >= p.End);
-        _text.Text = Word[..done] + (t % 1000 < 550 ? "|" : "");
-        var cur = done < _plan.Count && t >= _plan[done].Start ? _plan[done] : default;
-        bool active = cur.Letter != default;
-
-        if (_kind == KeyboardKind.Morse)
+        AppController app;
+        bool down;
+        string typed;
+        TimeSpan now;
+        if (Practice is { Finished: false } p)
         {
-            string code = active ? Core.Keyboard.MorseCode.CodeOf(cur.Letter.ToString())! : "";
-            double into = t - cur.Start;
-            int shown = active ? (int)Math.Min(code.Length, into / 380 + 1) : 0;
-            _code!.Text = Core.Keyboard.MorseCode.Pretty(code[..Math.Max(0, Math.Min(shown, code.Length))]);
-            bool commit = active && into >= code.Length * 380 + 500;
-            _letter!.Text = commit ? "→ " + char.ToUpperInvariant(cur.Letter) : "";
-            bool down = false;
-            if (active && shown > 0 && into < code.Length * 380)
+            app = p.App;
+            down = p.SwitchDown;
+            typed = p.Typed;
+            now = LiveNow;
+            _goal.Text = p.Succeeded ? $"✓ „{Word}“ mit {SetupWizard.KindName(p.Kind)} geschafft!"
+                : $"{p.Index + 1} von {KeyboardPractice.Kinds.Length} · {SetupWizard.KindName(p.Kind)}: „{Word}“" + (p.NextLetter is { } n ? $" – jetzt das {n.ToUpperInvariant()}" : "");
+            _goal.Foreground = p.Succeeded ? Ui.Brush("#FF4ADE80") : White;
+            _now.Text = p.Succeeded ? (p.Index + 1 < KeyboardPractice.Kinds.Length ? "gleich kommt die nächste Tastatur" : "")
+                : p.IdleLeft(now) < 0.35 ? "nichts gedrückt – gleich geht es weiter"
+                : p.OffTrack && !down && !app.Keyboard.Nav.IsOpen ? "falscher Buchstabe? „Löschen“ steht in den Befehlen"
+                : Explain(app, down, now, p.NextLetter);
+        }
+        else
+        {
+            if (ms < _simulated) Restart(0);              // zurückgesprungen (Bild für Bild): von vorn rechnen
+            while (_simulated + StepMs <= ms)
             {
-                double inSym = into - (shown - 1) * 380;
-                down = inSym < (code[shown - 1] == '.' ? 120 : 300);
+                _simulated += StepMs;
+                if (_doneAt < 0 && _pilot.Done) _doneAt = _simulated;
+                if (_doneAt >= 0 && _simulated - _doneAt >= RestMs) Restart(_simulated);   // fertig: kurz zeigen, dann von vorn
+                _pilot.Tick(TimeSpan.FromMilliseconds(_simulated - _base));
             }
-            _lamp.Set(down, down ? (code[shown - 1] == '.' ? "kurz" : "lang") : active && !commit ? "Pause …" : "Taster");
-            return;
+            app = _app;
+            down = _pilot.Down;
+            typed = _pilot.Typed;
+            now = TimeSpan.FromMilliseconds(_simulated - _base);
+            _goal.Text = _pilot.Done ? $"„{Word}“ geschrieben ✓" : $"Vorführung: „{Word}“ – jetzt das {(_pilot.Next ?? "").ToUpperInvariant()}";
+            _goal.Foreground = White;
+            _now.Text = _pilot.Done ? "" : Explain(app, down, now, _pilot.Next);
         }
 
-        int row = -1;
-        Border? key = null;
-        bool keyPhase = false;
-        if (active)
+        if (!ReferenceEquals(app, _shown))
         {
-            row = _rows.FindIndex(r => r.Keys.ContainsKey(cur.Letter));
-            key = _rows[row].Keys[cur.Letter];
-            keyPhase = t - cur.Start >= 700;
+            _shown = app;
+            app.Keyboard.Changed += () => { if (ReferenceEquals(app, _shown)) _dirty = true; };
+            _dirty = true;
         }
-        for (int r = 0; r < _rows.Count; r++)
+        var st = new DockState { Mode = AppMode.Keyboard, Paused = false, SwitchDown = down, Now = now, Preview = typed };
+        if (_dirty)
         {
-            bool hiRow = r == row;
-            _rows[r].Row.BorderBrush = hiRow ? Yellow : ChipLine;
-            _rows[r].Row.BorderThickness = new Thickness(hiRow ? 4 : 1.5);
-            _rows[r].Row.Opacity = row < 0 || hiRow ? 1 : 0.45;
-            foreach (var k in _rows[r].Keys.Values) Style(k, keyPhase && k == key);
+            _dirty = false;
+            _view.Render(app, st, app.Settings);
         }
-        var presses = _plan.SelectMany(p => new[] { p.Start + 550, p.End - 250 });
-        _lamp.Set(Pressed(t, presses, 220));
+        _view.Tick(app, st);
+    }
+
+    /// <summary>Was gerade passiert – in einem Satz.</summary>
+    private static string Explain(AppController app, bool down, TimeSpan now, string? next)
+    {
+        var kb = app.Keyboard;
+        if (kb.IsMorse)
+        {
+            var m = kb.Morse;
+            if (m.Pressing) return m.PressSymbol(now) == MorseCode.Dot ? "kurz gedrückt = Punkt ·" : "lang gedrückt = Strich −";
+            return m.Code.Length > 0 ? "kurze Pause … dann steht der Buchstabe da"
+                : next != null && MorseCode.CodeOf(next) is { } code ? $"{next.ToUpperInvariant()} ist  {MorseCode.Pretty(code)}" : "Punkte und Striche ergeben den Buchstaben";
+        }
+        var nav = kb.Nav;
+        bool hold = app.Settings.Timing.Style == InteractionStyle.Wortampel;
+        if (!nav.IsOpen) return hold ? "Taster halten – die Zeilen leuchten nacheinander" : "drücken – die Zeilen leuchten nacheinander";
+        var l = nav.Current;
+        if (l is { Held: true }) return down ? "gehalten: loslassen nimmt, was leuchtet" : "";
+        return down ? "gedrückt – genommen" : "läuft von selbst – drücken nimmt, was leuchtet";
     }
 }
 

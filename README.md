@@ -45,7 +45,9 @@ Ampelfarben), **QWERTZ** (die volle gewohnte Tastatur mit ⇧, Enter, ⌫ und So
 - 🧩 **Eigene Menüs** – Reihenfolge ändern, Einträge herausnehmen, neue aus einer Auswahl mit Beschreibung aufnehmen
   (Lauter/Leiser, Wiedergabe, neuer Tab, Vollbild, Größer/Kleiner …)
 - 🎬 **Einführung beim ersten Start** – zehn Seiten mit bewegten Bildern zeigen alles Wichtige; unterwegs werden
-  Tempo, Bedienart, Klickart, Tastatur und Wortvorschläge gleich eingestellt
+  Tempo, Bedienart, Klickart, Tastatur und Wortvorschläge gleich eingestellt. Beim Schreiben zeigt die Vorschau die
+  echte Tastatur, und unter *Ausprobieren* schreibt man mit dem eigenen Taster selbst „hallo“ – mit allen drei Tastaturen
+- 🔇 **Leise von Anfang an** – Töne sind aus; *Mehr … → Töne einschalten* schaltet sie bei Bedarf ein
 - 🧭 **Einrichtung per Taster** – alles davon lässt sich ohne Maus und fremde Hilfe einstellen
 - ⬆ **Ein-Klick-Installation** ohne Adminrechte, automatische Updates
 
@@ -59,14 +61,15 @@ Ampelfarben), **QWERTZ** (die volle gewohnte Tastatur mit ⇧, Enter, ⌫ und So
 ![Wortampel – Farbzeilen laufen](docs/img/wortampel-zeilen.png)
 ![Wortampel – Wortvorschläge](docs/img/wortampel-woerter.png)
 ![Wortampel – Buchstabenebene (helles Design)](docs/img/wortampel-buchstaben-hell.png)
-![Befehle („Feld 0“)](docs/img/wortampel-befehle.png)
+![Befehle (erstes Feld, kurz tippen)](docs/img/wortampel-befehle.png)
 ![QWERTZ – die Reihe ist gewählt, die Tasten laufen](docs/img/qwertz-tasten.png)
 ![QWERTZ – die Zeichenebene (#+=)](docs/img/qwertz-zeichen.png)
 ![Morse – „· −“ eingegeben: der Weg leuchtet, A steht groß links](docs/img/morse.png)
 ![Morse – „hetllo“ wurde zu „Hallo“ korrigiert, rechts die Vorschläge zum Langhalten](docs/img/morse-korrektur.png)
 
 <img src="docs/img/einfuehrung-1-willkommen.png" width="420" alt="Einführung: Willkommen – Taster zweimal drücken"> <img src="docs/img/einfuehrung-3-klicken.png" width="420" alt="Einführung: Klicken mit zwei Linien – Klickart wählen">
-<img src="docs/img/einfuehrung-5-schreiben.png" width="420" alt="Einführung: welche Tastatur?"> <img src="docs/img/einfuehrung-6-woerter.png" width="420" alt="Einführung: Wortvorschläge">
+<img src="docs/img/einfuehrung-5-schreiben.png" width="420" alt="Einführung: welche Tastatur? Oben schreibt die echte Tastatur „hallo“"> <img src="docs/img/einfuehrung-5b-ausprobieren.png" width="420" alt="Einführung: selbst ausprobieren – hallo mit allen drei Tastaturen">
+<img src="docs/img/einfuehrung-6-woerter.png" width="420" alt="Einführung: Wortvorschläge">
 <img src="docs/img/einrichtung-uebersicht.png" width="420" alt="Einrichtung: Übersicht – die Auswahl läuft von selbst">
 <img src="docs/img/einrichtung-tempo.png" width="420" alt="Tempo eines Bereichs mit laufender Vorschau"> <img src="docs/img/einrichtung-menue.png" width="420" alt="Ein Menü anpassen: verschieben, herausnehmen, hinzufügen">
 
@@ -78,8 +81,9 @@ Die Bilder erzeugt die App selbst mit Beispieldaten: `MouseScan.exe --screenshot
    und doppelklicken – fertig. Keine Adminrechte, .NET muss nicht installiert sein; Mouse Scan startet danach von
    selbst. (Alle Versionen: [Releases](https://github.com/lonbirdfriend/Mousescan/releases). Der „Source code“ dort
    ist nur der Quelltext – zum Benutzen braucht man ihn nicht.)
-2. Beim ersten Start führt die **Einrichtung** durch drei Fragen – komplett mit dem Taster: Taster zweimal drücken,
-   dann läuft die Auswahl (Tempo, Bedienart, Start mit Windows) langsam von selbst, und Drücken nimmt, was leuchtet.
+2. Beim ersten Start führt eine **Einführung** mit bewegten Bildern durch alles Wichtige – komplett mit dem Taster:
+   Taster zweimal drücken, dann läuft die Auswahl (Tempo, Bedienart, Klickart, Tastatur, Start mit Windows) langsam
+   von selbst, und Drücken nimmt, was leuchtet.
    Später jederzeit wieder über *Mehr … → Einrichten* – dort lässt sich alles anpassen (siehe
    [Selbst anpassen](#selbst-anpassen)).
 
@@ -120,8 +124,8 @@ Die Mac-Fassung ist neu und noch wenig erprobt – Rückmeldungen dazu sind beso
 **Klicken**
 
 1. Taster **kurz tippen** – eine senkrechte Linie läuft nach rechts.
-2. **Drücken**, wenn sie über dem Ziel ist – eine waagerechte Linie läuft nach unten.
-3. **Drücken**, wenn sie über dem Ziel ist – **das Ziel steht**, der Mauszeiger bleibt dort. Liegt ein Knopf oder Link
+2. **Drücken**, wenn sie auf dem Ziel ist – eine waagerechte Linie läuft nach unten.
+3. **Drücken**, wenn sie auf dem Ziel ist – **das Ziel steht**, der Mauszeiger bleibt dort. Liegt ein Knopf oder Link
    knapp daneben, wird er grün eingerahmt und getroffen (Ziel-Magnet).
 4. **Noch einmal kurz drücken** – es wird geklickt (Linksklick).
 
@@ -146,7 +150,7 @@ Videos. „Zeigen“ in der Klick-Auswahl lässt den Zeiger dort stehen, ohne zu
 Doppelklick · Rechtsklick · Mehr …* – **loslassen** nimmt, was leuchtet. Wer bis zum Ende hält, landet auf
 „✕ schließen“ – loslassen, und nichts passiert.
 
-**Mehr …** (Ziehen · Fenster wechseln · Programme · Esc · Fenster schließen · Ausblenden · Einrichten) läuft
+**Mehr …** (Ziehen · Fenster wechseln · Programme · Esc · Fenster schließen · Ausblenden · Töne an/aus · Einrichten) läuft
 **von selbst** – auch die Listen der Fenster und Programme. In Ruhe lesen, **drücken** nimmt, was leuchtet.
 
 **Ausblenden:** Taster halten, bis die Markierung auf „✕“ steht, und dann noch 3 s weiter halten (ein Balken zeigt
@@ -168,7 +172,7 @@ im Vollbild (Film, Präsentation), blendet sich Mouse Scan einmal von selbst aus
 3. Bleibt der Taster gedrückt, laufen die Buchstaben der Taste (etwas schneller als die Zeilen und Tasten –
    einstellbar). **Loslassen** schreibt.
 
-**Kurz tippen** öffnet die Befehle (Feld 0): Leerzeichen · Löschen · Enter · Groß · Zahlen · Zeichen · Klicken · Mehr …
+**Kurz tippen** öffnet die Befehle: Leerzeichen · Löschen · Enter · Groß · Zahlen · Zeichen · Klicken · Mehr …
 Nach einem Buchstaben, Leerzeichen oder Löschen geht es wieder vorn los.
 
 **Schreiben (QWERTZ)** – die volle Tastatur (Zahlen, drei Buchstabenreihen, Leertaste mit ◀ ▶): Reihe wählen, dann
@@ -180,10 +184,14 @@ Buchstaben. Gescannt wird nur die Tastatur in der Leiste.
 
 1. **Kurz drücken** = Punkt ·, **länger drücken** = Strich − (die Grenze ist „kurz tippen“). Der Morsebaum zeigt, wohin
    Punkt und Strich führen – Kreise sind Punkte, Kästen Striche, der eingegebene Weg leuchtet.
-2. Eine kurze **Pause** (1,2 s, einstellbar) schreibt den Buchstaben; eine längere (3,5 s) setzt ein Leerzeichen.
+2. Eine kurze **Pause** (1,2 s) schreibt den Buchstaben. Ein Leerzeichen kommt nicht von selbst – wer das möchte,
+   schaltet die *Wortpause* ein.
 3. **Lange halten** (1,6 s): zuerst laufen die drei Wortvorschläge, dann die Befehle – Leerzeichen · Löschen ·
-   Enter · Zeichen …; **loslassen** nimmt. Sofort loslassen nimmt den ersten Vorschlag.
+   Enter · Zeichen …; **loslassen** nimmt. Sofort loslassen nimmt den ersten Vorschlag. Mitten in einem Buchstaben
+   **verwirft** langes Halten stattdessen den angefangenen Buchstaben – so lässt sich ein Vertipper sofort zurücknehmen.
 4. **Sechs Punkte** (······) löschen das letzte Zeichen.
+5. **Morse-Tempo** (*Einstellungen → Tastatur*): von *gemütlich* bis *sehr schnell* – wer sicher morst, schreibt mit
+   kurzen Strichen und kurzer Pause deutlich flotter; unter *eigenes* lassen sich die Zeiten einzeln einstellen.
 
 Ein unbekanntes Wort wird am Wortende korrigiert („hetllo“ → „hallo“, typische Morsefehler kosten wenig); **Löschen**
 direkt danach nimmt die Korrektur zurück. Umlaute: ä ·−·− · ö −−−· · ü ··−− · ß ···−−·· – Ziffern und
@@ -202,7 +210,7 @@ Klick-Auswahl von selbst, und Drücken nimmt). Die komplette Anleitung steht in 
 ## Selbst anpassen
 
 Alles hier geht **mit dem Taster**: *Mehr … → Einrichten* öffnet eine Übersicht, deren Auswahl langsam von selbst
-läuft – Drücken nimmt, was leuchtet. Gespeichert wird erst mit „Fertig“. (Betreuende finden dasselbe mit der Maus
+läuft – Drücken nimmt, was leuchtet. Gespeichert wird erst mit „Fertig“. (Assistierende finden dasselbe mit der Maus
 unter *Einstellungen*.)
 
 **Tempo – für jeden Bereich einzeln.** Das Grundtempo (*Langsam · Mittel · Schnell*) gilt für alles. Davon ausgehend
@@ -224,11 +232,11 @@ nur „Klicken“ vorn, „Mehr …“ am Ende und „Linksklick“ als erstes F
 dasselbe bedeutet. „Einrichten“ lässt sich verschieben, aber nicht entfernen.
 
 Zur Auswahl stehen neben den Standard-Einträgen unter anderem: *Seite vor · Neu laden · Neuer Tab · Nächster Tab ·
-Tab schließen · Vollbild · Wiedergabe/Pause · Lauter · Leiser · Ton aus/an · Größer · Kleiner · Enter · Nächstes Feld ·
+Tab schließen · Vollbild · Wiedergabe/Pause · Lauter · Leiser · Lautsprecher aus/an · Größer · Kleiner · Enter · Nächstes Feld ·
 Kopieren · Einfügen · Desktop zeigen · Mittelklick · Zeigen*. Lauter, Leiser, Größer und Kleiner bleiben nach dem
 Auslösen markiert – noch einmal drücken (oder halten) stellt weiter.
 
-**Für Betreuungspersonen:** `Strg + linke Alt + P` Pause · `Strg + linke Alt + E` Einstellungen · Symbol im Infobereich.
+**Für Assistierende:** `Strg + linke Alt + P` Pause · `Strg + linke Alt + E` Einstellungen · Symbol im Infobereich.
 Tipp: Das Taster-Interface auf **F13–F24** stellen, dann bleibt die normale Tastatur frei.
 
 ## Mitmachen & Rückmeldungen

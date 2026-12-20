@@ -161,7 +161,7 @@ internal static class Screenshots
                 // Die Einführung beim ersten Start: jede Seite mit ihrem bewegten Bild (fester Zeitpunkt)
                 FirstRunWindow Tour(double sceneMs, params string[] path)
                 {
-                    var w = new FirstRunWindow(s.Clone(), hub, null, switchKnown: false, () => TimeSpan.FromSeconds(30), _ => { }, () => { });
+                    var w = new FirstRunWindow(s.Clone(), hub, null, switchKnown: false, () => TimeSpan.FromSeconds(1), _ => { }, () => { });
                     w.Wizard.OnLearned(SwitchSourceKind.Keyboard, 0x7C, "F13", TimeSpan.Zero);
                     w.Wizard.OnLearned(SwitchSourceKind.Keyboard, 0x7C, "F13", TimeSpan.Zero);
                     foreach (var id in path)
@@ -176,7 +176,8 @@ internal static class Screenshots
                 Save(Tour(2600), 960, 800, Path.Combine(dir, "einfuehrung-2-regel.png"));
                 Save(Tour(3500, "next", "slow", "hold"), 960, 800, Path.Combine(dir, "einfuehrung-3-klicken.png"));
                 Save(Tour(2300, "next", "slow", "hold", "after"), 960, 800, Path.Combine(dir, "einfuehrung-4-scrollen.png"));
-                Save(Tour(3100, "next", "slow", "hold", "after", "next"), 960, 800, Path.Combine(dir, "einfuehrung-5-schreiben.png"));
+                Save(Tour(9000, "next", "slow", "hold", "after", "next"), 960, 800, Path.Combine(dir, "einfuehrung-5-schreiben.png"));
+                Save(Tour(0, "next", "slow", "hold", "after", "next", "try"), 960, 800, Path.Combine(dir, "einfuehrung-5b-ausprobieren.png"));
                 Save(Tour(3300, "next", "slow", "hold", "after", "next", "Wortampel"), 960, 800, Path.Combine(dir, "einfuehrung-6-woerter.png"));
                 Save(Tour(4000, "next", "slow", "hold", "after", "next", "Wortampel", "words-on"), 960, 800, Path.Combine(dir, "einfuehrung-7-ausblenden.png"));
 

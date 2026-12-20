@@ -6,13 +6,12 @@ namespace MouseScan.Core.Keyboard;
 /// <summary>
 /// Schreiben mit Morsezeichen und einem Taster:
 /// <list type="bullet">
-/// <item>kurz drücken (kürzer als <see cref="TimingSettings.TapMaxMs"/>) = Punkt ·, länger = Strich −</item>
+/// <item>kurz drücken = Punkt ·, länger = Strich − (Grenze je nach <see cref="MorseSettings.Tempo"/>)</item>
 /// <item>eine Pause (<see cref="MorseSettings.PauseMs"/>) schreibt den Buchstaben, eine längere
 ///   (<see cref="MorseSettings.WordPauseMs"/>) das Leerzeichen – wie die Wortpause beim Funken</item>
 /// <item>sechs Punkte („Irrung“) löschen das letzte Zeichen</item>
-/// <item>lange halten (<see cref="MorseSettings.CommandHoldMs"/>): die Befehle laufen – Leerzeichen · Löschen ·
-///   Wörter · Enter … –, Loslassen nimmt (dieselbe Regel wie überall). Ein angefangener Buchstabe wird vorher
-///   geschrieben; „Löschen“ nimmt ihn also wieder zurück.</item>
+/// <item>lange halten: die Befehle laufen – Leerzeichen · Löschen · Wörter · Enter … –, Loslassen nimmt (dieselbe
+///   Regel wie überall). Mitten in einem Buchstaben verwirft langes Halten stattdessen den angefangenen Buchstaben.</item>
 /// </list>
 /// Geschrieben wird über die Tastatur (<see cref="KeyboardController"/>): Großschreibung, Wortvorschläge und das
 /// Mitschreiben gelten wie bei der Wortampel.
@@ -29,7 +28,8 @@ public sealed class MorseInput
     internal MorseInput(KeyboardController kb) => _kb = kb;
 
     private AppSettings S => _kb.Settings;
-    private int DashMs => S.Timing.TapMaxMs;
+    private (int Dash, int Pause, int Command) T => S.Keyboard.Morse.Timings(S.Timing);
+    private int DashMs => T.Dash;
 
     /// <summary>Die bisher eingegebenen Zeichen des angefangenen Buchstabens („.-“).</summary>
     public string Code { get; private set; } = "";
@@ -40,6 +40,10 @@ public sealed class MorseInput
     public string LastWritten { get; private set; } = "";
     /// <summary>Zuletzt eingegebener Code ergab kein Zeichen.</summary>
     public bool LastWasUnknown { get; private set; }
+    /// <summary>Der angefangene Buchstabe wurde durch langes Halten verworfen.</summary>
+    public bool LastDiscarded { get; private set; }
+    /// <summary>Langes Halten verwirft gerade den angefangenen Buchstaben (statt die Befehle zu öffnen).</summary>
+    public bool HoldDiscards => Code.Length > 0;
 
     public event Action? Changed;
     public event Action<FeedbackKind>? Feedback;
@@ -53,23 +57,32 @@ public sealed class MorseInput
 
     /// <summary>0..1: Ablauf der Pause, nach der der Buchstabe geschrieben wird.</summary>
     public double PauseProgress(TimeSpan now) =>
-        Pressing || Code.Length == 0 ? 0 : Math.Clamp((now - _releasedAt).TotalMilliseconds / S.Keyboard.Morse.PauseMs, 0, 1);
+        Pressing || Code.Length == 0 ? 0 : Math.Clamp((now - _releasedAt).TotalMilliseconds / T.Pause, 0, 1);
 
     /// <summary>0..1: Ablauf der Wortpause (danach kommt das Leerzeichen); 0, wenn keine läuft.</summary>
     public double WordPauseProgress(TimeSpan now)
     {
         var m = S.Keyboard.Morse;
-        if (!_wordGapArmed || Pressing || Code.Length > 0 || m.WordPauseMs <= 0) return 0;
-        double span = Math.Max(1, m.WordPauseMs - m.PauseMs);
-        return Math.Clamp(((now - _releasedAt).TotalMilliseconds - m.PauseMs) / span, 0, 1);
+        int word = m.WordPause(S.Timing);
+        if (!_wordGapArmed || Pressing || Code.Length > 0 || word <= 0) return 0;
+        int pause = T.Pause;
+        double span = Math.Max(1, word - pause);
+        return Math.Clamp(((now - _releasedAt).TotalMilliseconds - pause) / span, 0, 1);
     }
 
-    /// <summary>0..1: Ab dem Strich – wie weit es noch bis zu den Befehlen ist.</summary>
+    /// <summary>
+    /// So lange halten verwirft einen angefangenen Buchstaben – deutlich länger als die Befehle (mindestens viermal die
+    /// Strich-Grenze), damit ein absichtlich langer Strich nicht aus Versehen alles verwirft.
+    /// </summary>
+    public int DiscardMs => Math.Max(T.Command, 4 * T.Dash);
+    private int HoldLimit => Code.Length > 0 ? DiscardMs : T.Command;
+
+    /// <summary>0..1: Ab dem Strich – wie weit es noch bis zu den Befehlen (bzw. zum Verwerfen) ist.</summary>
     public double CommandProgress(TimeSpan now)
     {
         if (_pressAt is not { } t) return 0;
         double held = (now - t).TotalMilliseconds;
-        double span = Math.Max(1, S.Keyboard.Morse.CommandHoldMs - DashMs);
+        double span = Math.Max(1, HoldLimit - DashMs);
         return Math.Clamp((held - DashMs) / span, 0, 1);
     }
 
@@ -79,6 +92,7 @@ public sealed class MorseInput
         _dashShown = false;
         _wordGapArmed = false;
         LastWasUnknown = false;
+        LastDiscarded = false;
         Changed?.Invoke();
     }
 
@@ -106,18 +120,26 @@ public sealed class MorseInput
                 Feedback?.Invoke(FeedbackKind.Threshold);
                 Changed?.Invoke();
             }
-            if (held >= S.Keyboard.Morse.CommandHoldMs)
+            if (held >= HoldLimit)
             {
                 _pressAt = null;
-                Commit();
                 _wordGapArmed = false;
-                _kb.OpenMorseCommands(now);
+                if (Code.Length > 0)
+                {
+                    // Mitten im Buchstaben: verwerfen – neu anfangen statt Befehle.
+                    Code = "";
+                    LastDiscarded = true;
+                    LastWritten = "";
+                    Feedback?.Invoke(FeedbackKind.Cancel);
+                    Changed?.Invoke();
+                }
+                else _kb.OpenMorseCommands(now);
             }
             return;
         }
-        if (Code.Length > 0 && (now - _releasedAt).TotalMilliseconds >= S.Keyboard.Morse.PauseMs) Commit();
-        else if (_wordGapArmed && Code.Length == 0 && S.Keyboard.Morse.WordPauseMs > 0
-                 && (now - _releasedAt).TotalMilliseconds >= S.Keyboard.Morse.WordPauseMs)
+        if (Code.Length > 0 && (now - _releasedAt).TotalMilliseconds >= T.Pause) Commit();
+        else if (_wordGapArmed && Code.Length == 0 && S.Keyboard.Morse.WordPause(S.Timing) > 0
+                 && (now - _releasedAt).TotalMilliseconds >= S.Keyboard.Morse.WordPause(S.Timing))
         {
             _wordGapArmed = false;
             _kb.MorseSpace();
@@ -167,6 +189,7 @@ public sealed class MorseInput
         Code = "";
         _wordGapArmed = false;
         LastWasUnknown = false;
+        LastDiscarded = false;
         if (had) Changed?.Invoke();
     }
 }

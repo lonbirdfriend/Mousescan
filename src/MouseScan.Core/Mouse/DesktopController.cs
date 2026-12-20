@@ -147,6 +147,8 @@ public sealed class DesktopController
     public event Action? SleepRequested;
     /// <summary>Die Einrichtung öffnen (läuft komplett über den Taster).</summary>
     public event Action? SetupRequested;
+    /// <summary>Eine Einstellung wurde über das Menü geändert (z. B. Töne) – die App speichert sie.</summary>
+    public event Action? SettingsChanged;
     public event Action<FeedbackKind>? Feedback;
     public event Action? Changed;
 
@@ -192,9 +194,10 @@ public sealed class DesktopController
                 break;
             case DesktopPhase.SweepX:
             {
-                // Die Linie bleibt genau dort stehen, wo sie beim Drücken zu sehen ist – kein Zurückrechnen.
+                // Die Linie bleibt genau dort stehen, wo sie beim Drücken zu sehen war – der Bildschirm zeigt sie um
+                // die Anzeigeverzögerung später (kein Reaktionsausgleich, nur das).
                 PressStartedAt = now;
-                var (pos, dir) = SweepAt(now, Width) ?? (LineX, 1);
+                var (pos, dir) = SweepAt(Seen(now), Width) ?? (LineX, 1);
                 _coarse = LineX = pos;
                 _fineDir = -dir;
                 Phase = DesktopPhase.FineX;
@@ -206,7 +209,7 @@ public sealed class DesktopController
             case DesktopPhase.SweepY:
             {
                 PressStartedAt = now;
-                var (pos, dir) = SweepAt(now, Height) ?? (LineY, 1);
+                var (pos, dir) = SweepAt(Seen(now), Height) ?? (LineY, 1);
                 _coarse = LineY = pos;
                 _fineDir = -dir;
                 Feedback?.Invoke(FeedbackKind.Select);
@@ -361,6 +364,18 @@ public sealed class DesktopController
             "programs" => new ScanItem { Label = e.Label, Speak = e.Speak, Tag = tag, ChildStepFactor = ListFactor, Children = () => ProgramsProvider?.Invoke() ?? Array.Empty<ScanItem>() },
             "sleep" => new ScanItem { Label = e.Label, Speak = e.Speak, Tag = tag, Execute = () => Then(_ => { ToIdle(); SleepRequested?.Invoke(); }) },
             MenuCatalog.Setup => new ScanItem { Label = e.Label, Speak = e.Speak, Tag = tag, Execute = () => Then(_ => { ToIdle(); SetupRequested?.Invoke(); }) },
+            MenuCatalog.Sounds => new ScanItem
+            {
+                Label = Settings.Feedback.Sounds ? "♪ Töne ausschalten" : "♪ Töne einschalten",
+                Speak = Settings.Feedback.Sounds ? "Töne ausschalten" : "Töne einschalten", Tag = tag,
+                Execute = () => Then(_ =>
+                {
+                    ToIdle();
+                    Settings.Feedback.Sounds = !Settings.Feedback.Sounds;
+                    SettingsChanged?.Invoke();
+                    if (Settings.Feedback.Sounds) Feedback?.Invoke(FeedbackKind.Select);   // gleich zu hören: so klingt es
+                }),
+            },
             _ => null,
         };
     }
@@ -563,6 +578,17 @@ public sealed class DesktopController
 
     /// <summary>Linienposition und Laufrichtung (+1 vorwärts, −1 rückwärts): hin und zurück (kein Sprung an den
     /// Anfang – man sieht die Linie kommen), null nach den Durchläufen.</summary>
+    /// <summary>
+    /// Was beim Drücken zu sehen war: der Stand von vor der Anzeigeverzögerung (nicht vor dem Start der Linie).
+    /// Folgt dem Reaktionsausgleich, aber höchstens die Anzeigeverzögerung – die Linie springt nie weiter zurück.
+    /// </summary>
+    private TimeSpan Seen(TimeSpan now)
+    {
+        int lag = Math.Clamp(Settings.Timing.ReactionGraceMs, 0, TimingSettings.DisplayLagMs);
+        var t = now - TimeSpan.FromMilliseconds(lag);
+        return t < _phaseStart ? _phaseStart : t;
+    }
+
     private (double Pos, int Dir)? SweepAt(TimeSpan t, double length)
     {
         double e = Math.Max(0, (t - _phaseStart).TotalMilliseconds - Settings.Timing.FirstItemExtraMs);

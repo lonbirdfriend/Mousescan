@@ -149,6 +149,7 @@ internal sealed class App : Application
         desk.Nav.Fault += ex => Log.Error("Auswahl (Menü)", ex);
         // Erst nach der laufenden Taster-Verarbeitung öffnen – das Fenster pausiert die Bedienung.
         desk.SetupRequested += () => Dispatcher.BeginInvoke(() => ShowFirstRun(switchKnown: true));
+        desk.SettingsChanged += SaveSettings;
         desk.TargetsRequested += () => _ = CollectTargetsAsync();
         desk.ProgramsProvider = _programs.Items;
         desk.WindowsProvider = WindowSwitcher.Items;
@@ -193,13 +194,15 @@ internal sealed class App : Application
     {
         var now = Now;
         _hub.PollGamepad();
+        _filter.Configure(_settings.Timing, morse: _ctl.Mode == AppMode.Keyboard && _ctl.Keyboard.IsMorse);
         _filter.Tick(now);
-        _ctl.Tick(now, Paused);
+        // Steckt ein Druck noch im Filter, laufen die Abläufe nur bis zu seinem Beginn – er kommt sonst zu spät.
+        _ctl.Tick(_filter.ClockFor(now), Paused);
 
         if ((DateTime.Now - _lastGuardCheck).TotalSeconds >= 1)
         {
             _lastGuardCheck = DateTime.Now;
-            _guard.Check(autoReturnSeconds: Paused ? 0 : 10);   // in der Pause arbeiten Betreuende evtl. bewusst im Admin-Fenster
+            _guard.Check(autoReturnSeconds: Paused ? 0 : 10);   // in der Pause arbeiten Assistierende evtl. bewusst im Admin-Fenster
             if (_guard.ElevatedForeground || _wasElevated) _dirty = true;
             _wasElevated = _guard.ElevatedForeground;
             CheckFullscreen();
@@ -567,7 +570,7 @@ internal sealed class App : Application
 
     private void OnPauseChanged()
     {
-        // Nur die Pause durch Betreuende gibt die Taste frei. Bei offenen Dialogen bleibt sie unterdrückt,
+        // Nur die Pause durch Assistierende gibt die Taste frei. Bei offenen Dialogen bleibt sie unterdrückt,
         // damit ein Enter-/Leertasten-Taster dort keine Knöpfe auslöst.
         _hub.Paused = _userPaused && _settingsWin == null && _firstRunWin == null;
         _ctl.SyncSwitch(_hub.RawDown, Now);
@@ -632,6 +635,13 @@ internal sealed class App : Application
         _firstRunWin.Activate();
     }
 
+    /// <summary>Über das Menü geänderte Einstellung (z. B. Töne) sichern.</summary>
+    private void SaveSettings()
+    {
+        try { _settings.Save(AppPaths.SettingsFile); }
+        catch (Exception ex) { Log.Error("Einstellungen speichern", ex); }
+    }
+
     private void ApplySettings(AppSettings s)
     {
         _settings = s.Normalize();
@@ -654,9 +664,7 @@ internal sealed class App : Application
 
     private void ApplyFilterSettings()
     {
-        _filter.DebounceMs = _settings.Timing.DebounceMs;
-        _filter.MinPressMs = _settings.Timing.MinPressMs;
-        _filter.IgnoreRepeatMs = _settings.Timing.IgnoreRepeatMs;
+        _filter.Configure(_settings.Timing, morse: _ctl.Mode == AppMode.Keyboard && _ctl.Keyboard.IsMorse);
     }
 
     private async Task CheckUpdatesAsync(bool interactive)

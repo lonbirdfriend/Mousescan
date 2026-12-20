@@ -8,7 +8,7 @@ namespace MouseScan.Mac.Views;
 
 /// <summary>
 /// Beim ersten Start (und solange etwas fehlt): Welche Erlaubnisse braucht Mouse Scan, und wo schaltet man sie ein?
-/// Für Betreuende gedacht – mit dem Taster geht das noch nicht, macOS lässt diese Schalter nur selbst bedienen.
+/// Für Assistierende gedacht – mit dem Taster geht das noch nicht, macOS lässt diese Schalter nur selbst bedienen.
 /// Schließt sich von selbst, sobald beides erlaubt ist.
 /// </summary>
 internal sealed class PermissionWindow : Window

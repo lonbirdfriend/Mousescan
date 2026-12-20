@@ -66,9 +66,13 @@ public sealed class Ring
     /// Feld, das bei einer Auswahl zum Zeitpunkt <paramref name="now"/> gemeint ist.
     /// Reaktionsausgleich: eine Auswahl kurz nach dem Weiterschalten zählt noch für das vorige Feld.
     /// </summary>
+    /// <summary>Der wirksame Reaktionsausgleich für diese Liste.</summary>
+    public double GraceFor(int graceMs) => Math.Clamp(graceMs, 0, StepMs * 0.4);
+
     public int SelectIndex(TimeSpan now, int graceMs)
     {
-        var t = now - TimeSpan.FromMilliseconds(Math.Max(0, graceMs));
+        // Bei sehr kurzen Schritten (Tempo weit erhöht) höchstens 40 % des Schritts – sonst nähme jeder Druck das Feld davor.
+        var t = now - TimeSpan.FromMilliseconds(GraceFor(graceMs));
         if (t < NotBefore) t = NotBefore;
         return IndexAt(t);
     }
