@@ -53,6 +53,7 @@ internal static class ElementCollector
         var list = new List<ScreenElement>();
         var target = TargetWindow();
         var winRect = default(RectD);
+        var queried = new HashSet<IntPtr>();
 
         if (target != IntPtr.Zero)
         {
@@ -69,6 +70,7 @@ internal static class ElementCollector
             }
             foreach (var p in popups)
                 list.AddRange(Query(p).Select(e => e with { Role = e.Role == ElementRole.Text ? ElementRole.Text : ElementRole.Popup }));
+            queried.UnionWith(popups);
 
             var allowedRoots = new HashSet<IntPtr>(popups) { target };
             foreach (var e in Query(target))
@@ -83,6 +85,20 @@ internal static class ElementCollector
         var tray = Native.FindWindow("Shell_TrayWnd", null);
         if (tray != IntPtr.Zero)
             list.AddRange(Query(tray).Select(e => e with { Role = ElementRole.Taskbar }));
+
+        // Menüs anderer Programme, die gerade offen sind – z. B. die ausgeblendeten Symbole der Taskleiste und deren
+        // Kontextmenüs. Sie gehören nicht zum Vordergrundfenster, sollen aber genauso sicher getroffen werden.
+        var screen = new Native.RECT
+        {
+            Left = 0, Top = 0,
+            Right = System.Windows.Forms.Screen.PrimaryScreen!.Bounds.Right, Bottom = System.Windows.Forms.Screen.PrimaryScreen!.Bounds.Bottom,
+        };
+        foreach (var p in SystemPopups.All(screen))
+        {
+            if (p == target || p == tray || !queried.Add(p)) continue;
+            Log.Info($"Menü eines anderen Programms erkannt: {SystemPopups.ClassName(p)}");
+            list.AddRange(Query(p).Select(e => e with { Role = e.Role == ElementRole.Text ? ElementRole.Text : ElementRole.Popup }));
+        }
 
         return new Result(list, target, winRect, sw.ElapsedMilliseconds);
     }

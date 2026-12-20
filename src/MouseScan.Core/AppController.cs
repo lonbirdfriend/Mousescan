@@ -146,14 +146,18 @@ public sealed class AppController
     private TimeSpan? HideCountsFrom(TimeSpan now)
     {
         if (!_down || !_pressFromIdle || Settings.Timing.HideHoldMs <= 0 || Mode == AppMode.Sleep) return null;
-        if (Settings.Timing.Style != InteractionStyle.Wortampel) return _downAt;
+        if (!HoldLike) return _downAt;
         if (!ActiveRootRunEnded) return _hideFrom = null;
         return _hideFrom ??= now;
     }
 
+    /// <summary>Halten gehört zur Bedienung: „Halten &amp; Loslassen“ – und immer beim Morsen (lang = Strich, Befehle).</summary>
+    private bool HoldLike =>
+        Settings.Timing.Style == InteractionStyle.Wortampel || (Mode == AppMode.Keyboard && Keyboard.IsMorse);
+
     private bool ActiveIdle => Mode switch
     {
-        AppMode.Keyboard => !Keyboard.Nav.IsOpen,
+        AppMode.Keyboard => Keyboard.Idle,
         AppMode.Desktop => Desktop.Phase == DesktopPhase.Idle,
         _ => false,
     };
@@ -171,7 +175,7 @@ public sealed class AppController
         if (HideCountsFrom(now) is not { } from) return 0;
         double elapsed = (now - from).TotalMilliseconds;
         // „Nur Tippen“: den Balken erst nach einem Moment zeigen – ein normaler Druck soll ihn nicht aufblitzen lassen.
-        double start = Settings.Timing.Style == InteractionStyle.Wortampel ? 0 : Math.Min(600, Settings.Timing.HideHoldMs / 3.0);
+        double start = HoldLike ? 0 : Math.Min(600, Settings.Timing.HideHoldMs / 3.0);
         return elapsed <= start ? 0 : Math.Clamp((elapsed - start) / Math.Max(1, Settings.Timing.HideHoldMs - start), 0, 1);
     }
 }

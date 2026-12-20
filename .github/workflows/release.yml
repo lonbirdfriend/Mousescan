@@ -1,6 +1,7 @@
 # Veröffentlicht eine neue Version: Tag „v1.2.3“ auf main pushen (oder von Hand starten).
 # Ergebnis: GitHub Release mit MouseScan-win-Setup.exe (Ein-Klick-Installer), portabler ZIP
 # und dem Update-Feed. Installierte Versionen finden das Update automatisch.
+# Danach hängt der Job „mac“ die Mac-Installer (Apple Silicon und Intel) an denselben Release.
 # Versionen mit Zusatz (z. B. 0.3.0-beta.1) werden als Vorabversion veröffentlicht.
 name: Release
 
@@ -94,21 +95,53 @@ jobs:
       - name: Release-Text ergänzen
         continue-on-error: true
         shell: pwsh
+        run: ./build/release-notes.ps1
+
+  mac:
+    name: Mac-Installer bauen und anhängen
+    needs: release
+    runs-on: macos-14
+    env:
+      REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Optional: gleichbleibendes Signatur-Zertifikat (siehe build/pack-mac.sh)
+      MAC_SIGN_P12: ${{ secrets.MAC_SIGN_P12 }}
+      MAC_SIGN_PASSWORD: ${{ secrets.MAC_SIGN_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version bestimmen
+        shell: pwsh
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          $tag = "v$env:VERSION"
-          $changes = gh api "repos/$env:GITHUB_REPOSITORY/releases/generate-notes" -f tag_name=$tag --jq .body
-          $intro = @(
-            '## Installation',
-            '',
-            "**[⬇ MouseScan-win-Setup.exe herunterladen]($env:REPO_URL/releases/download/$tag/MouseScan-win-Setup.exe)** und doppelklicken – fertig.",
-            'Adminrechte und .NET sind nicht nötig. Mouse Scan startet danach von selbst und führt durch die Einrichtung.',
-            'Wer Mouse Scan schon installiert hat, bekommt diese Version automatisch.',
-            '',
-            'Der Installer ist noch nicht signiert. Zeigt Windows „Der Computer wurde durch Windows geschützt“:',
-            '*Weitere Informationen* → *Trotzdem ausführen*.',
-            '',
-            '`MouseScan-win-Portable.zip` läuft ohne Installation (z. B. vom USB-Stick). Die übrigen Dateien braucht nur das automatische Update.',
-            ''
-          )
-          ($intro + $changes) -join "`n" | Out-File notes.md -Encoding utf8
-          gh release edit $tag --repo $env:GITHUB_REPOSITORY --notes-file notes.md
+          $ref = if ($env:EVENT -eq 'workflow_dispatch') { $env:INPUT_VERSION } else { $env:REF_NAME }
+          ./build/release-version.ps1 -Ref $ref
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Mac-Installer packen (Apple Silicon und Intel)
+        run: bash build/pack-mac.sh "${{ env.VERSION }}" "${{ env.REPO_URL }}"
+
+      # Der Release steht schon (Job „release“) – die Mac-Dateien kommen dazu.
+      - name: An den Release hängen
+        shell: pwsh
+        run: |
+          $extra = @()
+          if ($env:PRERELEASE -eq 'true') { $extra += '--pre' }
+          foreach ($ch in 'osx-arm64', 'osx-x64') {
+            dotnet vpk upload github --repoUrl $env:REPO_URL --outputDir artifacts/releases-mac --channel $ch --merge --publish `
+              --releaseName "Mouse Scan $env:VERSION" --tag "v$env:VERSION" --targetCommitish $env:GITHUB_SHA `
+              --token $env:GH_TOKEN @extra
+            if ($LASTEXITCODE) { throw "Hochladen ($ch) fehlgeschlagen" }
+          }
+
+      # vpk kann beim Anhängen den Release-Text ersetzen – deshalb hier noch einmal setzen.
+      - name: Release-Text ergänzen
+        continue-on-error: true
+        shell: pwsh
+        run: ./build/release-notes.ps1

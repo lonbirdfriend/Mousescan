@@ -14,6 +14,8 @@ public sealed record CommandTag(MenuItem Item);
 public sealed class SuggestionsRowTag { public static readonly SuggestionsRowTag I = new(); }
 public sealed class CommandsRowTag { public static readonly CommandsRowTag I = new(); }
 public sealed class RowsRootTag { public static readonly RowsRootTag I = new(); }
+/// <summary>Oberste Ebene der Befehle bei der Morse-Tastatur (lange gehalten).</summary>
+public sealed class MorseCommandsTag { public static readonly MorseCommandsTag I = new(); }
 
 /// <summary>
 /// Die Wortampel als Ein-Taster-Tastatur. Oberste Ebene in fester Reihenfolge:
@@ -29,6 +31,14 @@ public sealed class KeyboardController
     private readonly StringBuilder _word = new();
     private readonly StringBuilder _recent = new();
     private bool _shift;
+    /// <summary>Feststelltaste: dauerhaft groß, bis ⇧ noch einmal gewählt wird.</summary>
+    private bool _capsLock;
+    /// <summary>Gerade gezeigte Zusatzebene (Sonderzeichen) – gilt für ein Zeichen, dann wieder die Buchstaben.</summary>
+    private KeyboardLayout? _layer;
+    private KeyboardLayout _layout = null!;
+    /// <summary>Zuletzt automatisch korrigiertes Wort – „Löschen“ direkt danach nimmt die Korrektur zurück.</summary>
+    private sealed record Correction(string Original, string Fixed, int SeparatorLength, string? PrevBefore);
+    private Correction? _lastCorrection;
     private bool _sentenceStart = true;
     /// <summary>Das Wort vor dem aktuellen (klein geschrieben): "" = Satzanfang, null = unbekannt.</summary>
     private string? _prev = WordPredictor.SentenceStart;
@@ -44,8 +54,16 @@ public sealed class KeyboardController
         Layout = layout;
         _predictor = predictor;
         Nav.Changed += () => Changed?.Invoke();
+        Morse = new MorseInput(this);
+        Morse.Changed += () => Changed?.Invoke();
         UpdateSuggestions();
     }
+
+    /// <summary>Morse-Eingabe (nur aktiv bei der Tastaturart <see cref="KeyboardKind.Morse"/>).</summary>
+    public MorseInput Morse { get; }
+    public bool IsMorse => Settings.Keyboard.Kind == KeyboardKind.Morse;
+    /// <summary>Nichts angefangen: keine Ebene offen, kein Morsezeichen in Arbeit.</summary>
+    public bool Idle => !Nav.IsOpen && !(IsMorse && Morse.Busy);
 
     public AppSettings Settings
     {
@@ -53,7 +71,18 @@ public sealed class KeyboardController
         set { _settings = value; Nav.Settings = value; }
     }
 
-    public KeyboardLayout Layout { get; set; }
+    public KeyboardLayout Layout
+    {
+        get => _layout;
+        set { _layout = value; _layer = null; }
+    }
+
+    /// <summary>Was gerade zu sehen ist: das Layout oder eine seiner Ebenen (Sonderzeichen).</summary>
+    public KeyboardLayout ActiveLayout => _layer ?? _layout;
+    /// <summary>Alle Layouts – daraus kommen die Ebenen (z. B. „qwertz-zeichen“).</summary>
+    public IReadOnlyList<KeyboardLayout>? Layers { get; set; }
+    /// <summary>„hallp → hallo“, solange „Löschen“ die letzte Autokorrektur zurücknehmen kann.</summary>
+    public string? CorrectionNote => _lastCorrection is { } c ? $"{c.Original} → {c.Fixed}" : null;
     public ScanNavigator Nav { get; }
     /// <summary>Ein gehaltener Durchlauf ist zu Ende bzw. das Wiederholen hat seine Grenze erreicht.</summary>
     public bool ScanEnded => Nav.ScanEnded;
@@ -63,8 +92,9 @@ public sealed class KeyboardController
     public string CurrentWord => _word.ToString();
     /// <summary>Zuletzt selbst geschriebener Text (Vorschau, falls das Zielprogramm nichts verrät).</summary>
     public string RecentText => _recent.ToString();
-    public bool ShiftActive => _shift;
-    public bool UpperCase => _shift || (Settings.Keyboard.AutoCapitalize && _sentenceStart);
+    public bool ShiftActive => _shift || _capsLock;
+    public bool CapsLock => _capsLock;
+    public bool UpperCase => _shift || _capsLock || (Settings.Keyboard.AutoCapitalize && _sentenceStart);
     /// <summary>In Passwortfeldern: nichts lernen, nichts vorschlagen, nichts anzeigen.</summary>
     public bool PrivateField
     {
@@ -94,6 +124,9 @@ public sealed class KeyboardController
         _word.Clear();
         _recent.Clear();
         _shift = false;
+        _capsLock = false;
+        _layer = null;
+        _lastCorrection = null;
         _sentenceStart = true;
         _prev = WordPredictor.SentenceStart;
         _autoSpace = false;
@@ -131,6 +164,7 @@ public sealed class KeyboardController
 
     public void Abort()
     {
+        Morse.Reset();
         Nav.Close();
         Changed?.Invoke();
     }
@@ -139,6 +173,7 @@ public sealed class KeyboardController
     {
         _now = now;
         if (Nav.IsOpen) { Nav.OnDown(now); return; }
+        if (IsMorse) { Morse.OnDown(now); return; }
         // Halten & Loslassen: Feld 0 („Befehle“) bleibt nur kurz markiert – wer kurz tippt, öffnet die Befehle.
         Nav.Open(RootItems(), now, held: true, RowsRootTag.I, RootItems,
             firstStepMs: HoldStyle ? Settings.Timing.TapMaxMs : null, stepFactor: Settings.Tempo.RowPercent / 100.0);
@@ -148,25 +183,116 @@ public sealed class KeyboardController
     {
         _now = now;
         if (Nav.IsOpen) Nav.OnUp(now);
+        else if (IsMorse) Morse.OnUp(now);
     }
 
     public void Tick(TimeSpan now)
     {
         _now = now;
         Nav.Tick(now);
+        if (IsMorse && !Nav.IsOpen) Morse.Tick(now);
+    }
+
+    // ------------------------------------------------------------------ Morse
+
+    /// <summary>Ein gemorstes Zeichen schreiben (Großschreibung und Vorschläge wie bei jeder Taste).</summary>
+    internal void WriteMorse(string text)
+    {
+        if (text.Length == 1) TypeChar(text);
+        else TypeString(UpperCase ? char.ToUpperInvariant(text[0]) + text[1..] : text);
+    }
+
+    /// <summary>Wortpause beim Morsen: Leerzeichen (mit Autokorrektur des Wortes davor).</summary>
+    internal void MorseSpace() => TypeString(" ");
+
+    /// <summary>„Irrung“ beim Morsen: das letzte Zeichen löschen (bzw. die letzte Autokorrektur zurücknehmen).</summary>
+    internal void MorseBackspace() => ExecCommand(KeyCommand.Backspace);
+
+    /// <summary>Lange gehalten: die Befehle laufen, solange gehalten wird – Loslassen nimmt.</summary>
+    internal void OpenMorseCommands(TimeSpan now)
+    {
+        Nav.Open(MorseCommandItems(), now, held: true, MorseCommandsTag.I, stepFactor: ListFactor);
+    }
+
+    /// <summary>Höchstens so viele Vorschläge stehen beim Morsen vorn in den Befehlen.</summary>
+    public const int MorseSuggestionCount = 3;
+
+    /// <summary>
+    /// Befehle der Morse-Tastatur. Vorn stehen die Wortvorschläge – direkt, ohne Untermenü: Lange halten und sofort
+    /// loslassen übernimmt den ersten. Danach Leerzeichen · Löschen · Enter … wie in Feld 0.
+    /// </summary>
+    public IReadOnlyList<ScanItem> MorseCommandItems()
+    {
+        var items = new List<ScanItem>();
+        if (Settings.Keyboard.WordPrediction && !PrivateField)
+            items.AddRange(Suggestions.Take(MorseSuggestionCount).Select((w, i) => new ScanItem
+            {
+                Label = "✎ " + w, Speak = w, Color = "#2563EB", Tag = new SuggestionTag(i),
+                After = AfterAction.Root,
+                Execute = () => CommitSuggestion(w),
+            }));
+        items.AddRange(CommandItems(CommandMenu.Items));
+        return items;
+    }
+
+    // ------------------------------------------------------------------ Tasten mit Sonderaufgaben
+
+    /// <summary>Beschriftung einer Taste, so wie sie gerade wirkt (Umschalt, Groß-/Kleinschreibung).</summary>
+    public string KeyCaption(LayoutKey key)
+    {
+        if (key.Action == KeyAction.Shift) return _capsLock ? "⇪ fest" : _shift ? "⇧ groß" : "⇧";
+        if (!string.IsNullOrEmpty(key.Label)) return key.Label;
+        if (key.Chars.Count == 1)
+        {
+            if (_shift && key.Shift != null) return key.Shift;
+            return ActiveLayout.CaseLabels ? OutputChar(key.Chars[0]) : LabelChar(key.Chars[0]);
+        }
+        return string.Join("  ", key.Chars.Select(LabelChar));
+    }
+
+    /// <summary>Umschalten: klein → einmal groß → dauerhaft groß → klein.</summary>
+    private void CycleShift()
+    {
+        if (_capsLock) { _capsLock = false; _shift = false; }
+        else if (_shift) { _shift = false; _capsLock = true; }
+        else _shift = true;
+        UpdateSuggestions();
+    }
+
+    private void SetLayer(string? id)
+    {
+        if (string.IsNullOrEmpty(id)) _layer = null;
+        else
+        {
+            Layers ??= LayoutStore.LoadAll(null);
+            _layer = Layers.FirstOrDefault(l => l.Id == id);
+        }
+        Changed?.Invoke();
+    }
+
+    private void TypeKey(LayoutKey def)
+    {
+        bool fromLayer = _layer != null;
+        if (_shift && def.Shift != null) TypeString(def.Shift);
+        else TypeChar(def.Chars[0]);
+        // Sonderzeichen-Ebene gilt für ein Zeichen – dann wieder die Buchstaben.
+        if (fromLayer) _layer = null;
     }
 
     /// <summary>Zeichen, wie es geschrieben wird (Groß-/Kleinschreibung nach Regeln).</summary>
     public string OutputChar(string c)
     {
-        if (UpperCase && c.Length == 1 && char.IsLetter(c[0]) && c != "ß")
+        if (UpperCase && HasCapital(c))
             return c.ToUpperInvariant();
         return c;
     }
 
     /// <summary>Zeichen, wie es auf der Taste steht (fest, wechselt nicht mit der Großschreibung).</summary>
     public string LabelChar(string c) =>
-        Settings.Keyboard.UpperCaseLabels && c != "ß" ? c.ToUpperInvariant() : c;
+        Settings.Keyboard.UpperCaseLabels && HasCapital(c) ? c.ToUpperInvariant() : c;
+
+    /// <summary>Buchstaben mit eigenem Großbuchstaben – nicht ß und µ (dessen „Großbuchstabe“ wäre griechisch).</summary>
+    private static bool HasCapital(string c) => c.Length == 1 && char.IsLetter(c[0]) && c != "ß" && c != "µ";
 
     // ------------------------------------------------------------------ Scan-Bäume
 
@@ -196,16 +322,17 @@ public sealed class KeyboardController
                     Execute = () => CommitSuggestion(w),
                 }).ToList(),
             });
-        for (int r = 0; r < Layout.Rows.Count; r++)
+        var layout = ActiveLayout;
+        for (int r = 0; r < layout.Rows.Count; r++)
         {
             int row = r;
-            var lr = Layout.Rows[r];
+            var lr = layout.Rows[r];
             items.Add(new ScanItem
             {
                 Label = lr.Name, Color = lr.Color, Tag = new RowTag(row),
                 ChildStepFactor = Settings.Tempo.KeyPercent / 100.0,
                 Speak = lr.Name + ": " + string.Join(" ", lr.Keys.SelectMany(k => k.Chars).Take(12)),
-                Children = () => KeyItems(row),
+                Children = () => KeyItems(layout, row),
             });
         }
         return items;
@@ -213,19 +340,23 @@ public sealed class KeyboardController
 
     private double ListFactor => Settings.Tempo.ListPercent / 100.0;
 
-    private IReadOnlyList<ScanItem> KeyItems(int row)
+    private IReadOnlyList<ScanItem> KeyItems(KeyboardLayout layout, int row)
     {
-        var lr = Layout.Rows[row];
+        var lr = layout.Rows[row];
         var list = new List<ScanItem>();
         for (int k = 0; k < lr.Keys.Count; k++)
         {
             int key = k;
             var def = lr.Keys[k];
             var tag = new KeyTag(row, key);
-            if (def.Command is { } cmd)
+            if (def.Action == KeyAction.Shift)
+                list.Add(new ScanItem { Label = KeyCaption(def), Speak = def.Speak ?? "Umschalten", Color = lr.Color, Tag = tag, After = AfterAction.Root, Execute = CycleShift });
+            else if (def.Action == KeyAction.Layer)
+                list.Add(new ScanItem { Label = KeyCaption(def), Speak = def.Speak, Color = lr.Color, Tag = tag, After = AfterAction.Root, Execute = () => SetLayer(def.Layer) });
+            else if (def.Command is { } cmd)
                 list.Add(new ScanItem { Label = def.DisplayLabel, Speak = def.Speak, Badge = def.Number, Color = lr.Color, Tag = tag, Repeat = def.Repeat, After = AfterAction.Root, Execute = () => ExecCommand(cmd) });
             else if (def.Chars.Count == 1)
-                list.Add(new ScanItem { Label = def.Chars[0], Speak = def.Speak ?? SpeakChar(def.Chars[0]), Badge = def.Number, Color = lr.Color, Tag = tag, After = AfterAction.Root, Execute = () => TypeChar(def.Chars[0]) });
+                list.Add(new ScanItem { Label = KeyCaption(def), Speak = _shift && def.Shift != null ? SpeakChar(def.Shift) : def.Speak ?? SpeakChar(def.Chars[0]), Badge = def.Number, Color = lr.Color, Tag = tag, After = AfterAction.Root, Execute = () => TypeKey(def) });
             else
                 list.Add(new ScanItem
                 {
@@ -256,7 +387,7 @@ public sealed class KeyboardController
         {
             MenuActionKind.Text => new ScanItem { Label = m.Label, Speak = m.Speak, Tag = tag, After = after, Execute = () => TypeString(m.Text!) },
             MenuActionKind.Command => new ScanItem { Label = m.Label, Speak = m.Speak, Tag = tag, After = after, Repeat = m.Repeat, RepeatLimit = m.RepeatLimit, Execute = () => ExecCommand(m.Command) },
-            MenuActionKind.Shift => new ScanItem { Label = m.Label, Speak = m.Speak, Tag = tag, After = AfterAction.Root, Execute = () => { _shift = !_shift; UpdateSuggestions(); } },
+            MenuActionKind.Shift => new ScanItem { Label = m.Label, Speak = m.Speak, Tag = tag, After = AfterAction.Root, Execute = () => { _shift = !_shift && !_capsLock; _capsLock = false; UpdateSuggestions(); } },
             MenuActionKind.SubMenu => new ScanItem { Label = m.Label, Speak = m.Speak, Tag = tag, ChildStepFactor = ListFactor, Children = () => CommandItems(m.Children!, inSub: true) },
             MenuActionKind.SwitchToMouse => new ScanItem { Label = m.Label, Speak = m.Speak, Tag = tag, Execute = () => { Nav.Close(); SwitchToMouseRequested?.Invoke(); } },
             MenuActionKind.Sleep => new ScanItem { Label = m.Label, Speak = m.Speak, Tag = tag, Execute = () => { Nav.Close(); SleepRequested?.Invoke(); } },
@@ -276,6 +407,8 @@ public sealed class KeyboardController
 
     private void TypeString(string s)
     {
+        var correction = MaybeCorrect(s);
+        _lastCorrection = null;
         // Nach einem Wortvorschlag steht schon ein Leerzeichen: Ein Satzzeichen gehört direkt ans Wort.
         if (_autoSpace && s.Length == 1 && ".,!?:;".Contains(s[0]))
         {
@@ -299,11 +432,52 @@ public sealed class KeyboardController
             }
         }
         _shift = false;
+        _lastCorrection = correction;
+        UpdateSuggestions();
+    }
+
+    /// <summary>
+    /// Morse: Endet ein Wort (Leerzeichen, Satzzeichen, Enter) und ist es unbekannt, wird es durch das wahrscheinlich
+    /// gemeinte ersetzt – bevor das Trennzeichen geschrieben wird.
+    /// </summary>
+    private Correction? MaybeCorrect(string separator)
+    {
+        if (!IsMorse || !Settings.Keyboard.Morse.AutoCorrect || PrivateField || _word.Length < 2 || separator.Length == 0
+            || !(separator[0] == ' ' || ".,!?:;\n".Contains(separator[0])))
+            return null;
+        var original = _word.ToString();
+        var fix = AutoCorrect.Morse(_predictor, original);
+        if (fix == null || fix == original) return null;
+        for (int i = 0; i < original.Length; i++) Command?.Invoke(KeyCommand.Backspace);
+        _recent.Length = Math.Max(0, _recent.Length - original.Length);
+        TypeText?.Invoke(fix);
+        Remember(fix);
+        _word.Clear().Append(fix);
+        return new Correction(original, fix, separator.Length, _prev);
+    }
+
+    /// <summary>„Löschen“ direkt nach einer Autokorrektur: das ursprüngliche Wort zurück – und künftig nicht mehr ändern.</summary>
+    private void RevertCorrection(Correction c)
+    {
+        _lastCorrection = null;
+        _autoSpace = false;
+        int n = c.Fixed.Length + c.SeparatorLength;
+        for (int i = 0; i < n; i++) Command?.Invoke(KeyCommand.Backspace);
+        _recent.Length = Math.Max(0, _recent.Length - n);
+        TypeText?.Invoke(c.Original);
+        Remember(c.Original);
+        _word.Clear().Append(c.Original);
+        _prev = c.PrevBefore;
+        _sentenceStart = false;
+        if (!PrivateField) _predictor.Learn(c.Original, c.PrevBefore);
         UpdateSuggestions();
     }
 
     private void ExecCommand(KeyCommand cmd)
     {
+        if (cmd == KeyCommand.Backspace && _lastCorrection is { } last) { RevertCorrection(last); return; }
+        var correction = cmd == KeyCommand.Enter ? MaybeCorrect("\n") : null;
+        _lastCorrection = null;
         _autoSpace = false;
         Command?.Invoke(cmd);
         switch (cmd)
@@ -318,6 +492,7 @@ public sealed class KeyboardController
                 Remember("\n");
                 _sentenceStart = true;
                 _prev = WordPredictor.SentenceStart;
+                _lastCorrection = correction;
                 break;
             case KeyCommand.DeleteWord:
                 if (_word.Length == 0) _prev = null;
@@ -337,6 +512,7 @@ public sealed class KeyboardController
 
     private void CommitSuggestion(string suggestion)
     {
+        _lastCorrection = null;
         string typed = _word.ToString();
         string target = suggestion;
         if ((typed.Length > 0 && char.IsUpper(typed[0])) || (typed.Length == 0 && UpperCase))

@@ -1,6 +1,10 @@
 ﻿# Mouse Scan
 
-**Assistive Software: den ganzen Windows-PC mit nur einem Taster bedienen.**
+**Assistive Software: den ganzen Computer – Windows-PC oder Mac – mit nur einem Taster bedienen.**
+
+![Mouse Scan in 30 Sekunden](docs/img/promo.gif)
+
+<sub>Das Video in voller Qualität: [docs/media/mousescan-promo.mp4](docs/media/mousescan-promo.mp4)</sub>
 
 Mouse Scan ist für Menschen gemacht, die Maus und Tastatur nicht oder nur mit Mühe benutzen können – wegen einer
 körperlichen Behinderung, einer Erkrankung oder im hohen Alter. Ein einziger Taster genügt (auch ein Kopf-, Fuß- oder
@@ -14,7 +18,9 @@ das nur mit dem Taster.
 
 Zum Klicken läuft eine Linie über den Bildschirm – drücken hält sie an, eine zweite Linie bestimmt die Höhe, und das
 Ziel steht. Kleine Knöpfe und Links zieht ein **Ziel-Magnet** an, damit man nicht pixelgenau treffen muss. Zum
-Schreiben gibt es die **Wortampel**, eine Ein-Taster-Tastatur nach dem T9-Prinzip mit Ampelfarben und Wortvorhersage.
+Schreiben gibt es drei Tastaturen zur Wahl: die **Wortampel** (Ein-Taster-Tastatur nach dem T9-Prinzip mit
+Ampelfarben), **QWERTZ** (die volle gewohnte Tastatur mit ⇧, Enter, ⌫ und Sonderzeichen, Reihe für Reihe) und
+**Morse** (kurz = Punkt, lang = Strich, mit Morsebaum und Autokorrektur) – alle mit Wortvorhersage.
 
 - 🖱 **Klicken** – Linien-Scan mit Ziel-Magnet, Seite zurück
 - 🎯 **Erst zielen, dann wählen** – steht das Ziel, klickt ein kurzer Druck links; wer gedrückt hält, wählt
@@ -23,12 +29,14 @@ Schreiben gibt es die **Wortampel**, eine Ein-Taster-Tastatur nach dem T9-Prinzi
 - 👆 **Hover** – der Mauszeiger folgt der Linie: Webseiten zeigen Vorschaubilder, Menüs und die Bedienleiste von
   Videos (z. B. YouTube) wie bei einer echten Maus
 - ⇕ **Scrollen** – eigener Scroll-Modus: kurz tippen blättert weiter, die Scroll-Stelle ist markiert
-- ✍ **Schreiben** – Wortampel mit Wortvorschlägen (ergänzt Wörter und schlägt das nächste Wort vor, lernt mit);
+- ✍ **Schreiben** – Wortampel, QWERTZ oder Morse, jeweils mit Wortvorschlägen (ergänzt Wörter, verzeiht Vertipper,
+  schlägt das nächste Wort vor, lernt mit);
   öffnet sich von selbst, wenn in ein Eingabefeld geklickt wurde,
   und geht nach Enter (z. B. einer Suche) von selbst zurück zum Klicken
 - 🎛 **Eine Regel** – jede Bewegung des Tasters nimmt, was gerade leuchtet. Zwei Bedienarten: *Halten & Loslassen*
   (Standard) und *Nur Tippen*
-- 🪟 **Nichts wird verdeckt** – die Leiste reserviert ihren Platz wie die Taskleiste, Mitschreibzeile fürs Eingabefeld
+- 🪟 **Nichts wird verdeckt** – die Leiste reserviert ihren Platz wie die Taskleiste, Mitschreibzeile fürs Eingabefeld;
+  Menüs der Taskleiste (ausgeblendete Symbole, Kontextmenüs) liegen über der Leiste und sind normal bedienbar
 - 🔌 **Jeder Taster** – USB-Interface, Maustaste, Gamepad/Xbox Adaptive Controller, Software-Schalter (EyeCommander)
 - 🙈 **Ausblenden** – Taster lange halten blendet Mouse Scan aus (z. B. beim Film), ein Druck holt es zurück;
   bei Vollbild-Programmen geschieht das von selbst
@@ -36,6 +44,8 @@ Schreiben gibt es die **Wortampel**, eine Ein-Taster-Tastatur nach dem T9-Prinzi
   Eine Vorschau läuft, *Schneller* und *Langsamer* stellen es ein
 - 🧩 **Eigene Menüs** – Reihenfolge ändern, Einträge herausnehmen, neue aus einer Auswahl mit Beschreibung aufnehmen
   (Lauter/Leiser, Wiedergabe, neuer Tab, Vollbild, Größer/Kleiner …)
+- 🎬 **Einführung beim ersten Start** – zehn Seiten mit bewegten Bildern zeigen alles Wichtige; unterwegs werden
+  Tempo, Bedienart, Klickart, Tastatur und Wortvorschläge gleich eingestellt
 - 🧭 **Einrichtung per Taster** – alles davon lässt sich ohne Maus und fremde Hilfe einstellen
 - ⬆ **Ein-Klick-Installation** ohne Adminrechte, automatische Updates
 
@@ -50,8 +60,14 @@ Schreiben gibt es die **Wortampel**, eine Ein-Taster-Tastatur nach dem T9-Prinzi
 ![Wortampel – Wortvorschläge](docs/img/wortampel-woerter.png)
 ![Wortampel – Buchstabenebene (helles Design)](docs/img/wortampel-buchstaben-hell.png)
 ![Befehle („Feld 0“)](docs/img/wortampel-befehle.png)
+![QWERTZ – die Reihe ist gewählt, die Tasten laufen](docs/img/qwertz-tasten.png)
+![QWERTZ – die Zeichenebene (#+=)](docs/img/qwertz-zeichen.png)
+![Morse – „· −“ eingegeben: der Weg leuchtet, A steht groß links](docs/img/morse.png)
+![Morse – „hetllo“ wurde zu „Hallo“ korrigiert, rechts die Vorschläge zum Langhalten](docs/img/morse-korrektur.png)
 
-<img src="docs/img/einrichtung-taster.png" width="420" alt="Einrichtung: Taster zweimal drücken"> <img src="docs/img/einrichtung-uebersicht.png" width="420" alt="Einrichtung: Übersicht – die Auswahl läuft von selbst">
+<img src="docs/img/einfuehrung-1-willkommen.png" width="420" alt="Einführung: Willkommen – Taster zweimal drücken"> <img src="docs/img/einfuehrung-3-klicken.png" width="420" alt="Einführung: Klicken mit zwei Linien – Klickart wählen">
+<img src="docs/img/einfuehrung-5-schreiben.png" width="420" alt="Einführung: welche Tastatur?"> <img src="docs/img/einfuehrung-6-woerter.png" width="420" alt="Einführung: Wortvorschläge">
+<img src="docs/img/einrichtung-uebersicht.png" width="420" alt="Einrichtung: Übersicht – die Auswahl läuft von selbst">
 <img src="docs/img/einrichtung-tempo.png" width="420" alt="Tempo eines Bereichs mit laufender Vorschau"> <img src="docs/img/einrichtung-menue.png" width="420" alt="Ein Menü anpassen: verschieben, herausnehmen, hinzufügen">
 
 Die Bilder erzeugt die App selbst mit Beispieldaten: `MouseScan.exe --screenshots <Ordner>`.
@@ -76,6 +92,28 @@ nie mitten in der Bedienung. Wer nicht warten will: Symbol im Infobereich → *U
 Windows warnt beim ersten Start des Installers womöglich („Der Computer wurde durch Windows geschützt“), weil er
 noch nicht signiert ist: *Weitere Informationen* → *Trotzdem ausführen*.
 Deinstallieren: Windows-Einstellungen → Apps → Mouse Scan.
+
+### Mac (Vorschau)
+
+1. Installer herunterladen – **[⬇ Apple Silicon (M1 und neuer)](https://github.com/lonbirdfriend/Mousescan/releases/latest/download/MouseScan-osx-arm64-Setup.pkg)**
+   oder [Intel-Mac](https://github.com/lonbirdfriend/Mousescan/releases/latest/download/MouseScan-osx-x64-Setup.pkg)
+   (welcher Mac: Apple-Menü → *Über diesen Mac* → „Chip“) – öffnen und durchklicken.
+2. Der Installer ist noch nicht von Apple beglaubigt. Meldet macOS, er könne nicht überprüft werden:
+   *Systemeinstellungen → Datenschutz & Sicherheit* → ganz unten *Dennoch öffnen*.
+3. Beim ersten Start fragt Mouse Scan nach zwei Erlaubnissen – beide einmal in den Systemeinstellungen einschalten
+   (Mouse Scan öffnet die richtige Stelle):
+   - **Bedienungshilfen** – damit Mouse Scan klicken, schreiben und Knöpfe erkennen darf,
+   - **Eingabeüberwachung** – damit der Taster überall ankommt.
+
+Danach geht alles wie unter Windows (Einrichtung, Klicken, Scrollen, Schreiben, Updates). Unterschiede:
+
+- Die Leiste schwebt über den Fenstern (unten direkt über dem Dock, oben unter der Menüleiste) – macOS kann für sie
+  keinen Platz freihalten. Tipp: das Dock automatisch ausblenden (*Systemeinstellungen → Schreibtisch & Dock*).
+- Gamepads als Taster gibt es auf dem Mac (noch) nicht – jede Taste und Maustaste außer der linken geht.
+- „Beim Anmelden starten“ statt „Mit Windows starten“; Mouse Scan erscheint oben rechts in der Menüleiste statt im Dock.
+- Solange Mouse Scan ad hoc signiert ist, fragt macOS nach einem Update eventuell erneut nach den beiden Erlaubnissen.
+
+Die Mac-Fassung ist neu und noch wenig erprobt – Rückmeldungen dazu sind besonders willkommen.
 
 ## Bedienung in Kürze (Bedienart „Halten & Loslassen“)
 
@@ -131,6 +169,26 @@ im Vollbild (Film, Präsentation), blendet sich Mouse Scan einmal von selbst aus
    einstellbar). **Loslassen** schreibt.
 
 **Kurz tippen** öffnet die Befehle (Feld 0): Leerzeichen · Löschen · Enter · Groß · Zahlen · Zeichen · Klicken · Mehr …
+Nach einem Buchstaben, Leerzeichen oder Löschen geht es wieder vorn los.
+
+**Schreiben (QWERTZ)** – die volle Tastatur (Zahlen, drei Buchstabenreihen, Leertaste mit ◀ ▶): Reihe wählen, dann
+läuft jede Taste einzeln. **⇧** schaltet um: einmal groß → dauerhaft groß (⇪) → klein; mit ⇧ schreiben die Zahlen
+ihr Zeichen (1 → !). **#+=** öffnet die Sonderzeichen (@ € ( ) [ ] …) – nach einem Zeichen geht es zurück zu den
+Buchstaben. Gescannt wird nur die Tastatur in der Leiste.
+
+**Schreiben (Morse)** – ohne auf eine Markierung zu warten:
+
+1. **Kurz drücken** = Punkt ·, **länger drücken** = Strich − (die Grenze ist „kurz tippen“). Der Morsebaum zeigt, wohin
+   Punkt und Strich führen – Kreise sind Punkte, Kästen Striche, der eingegebene Weg leuchtet.
+2. Eine kurze **Pause** (1,2 s, einstellbar) schreibt den Buchstaben; eine längere (3,5 s) setzt ein Leerzeichen.
+3. **Lange halten** (1,6 s): zuerst laufen die drei Wortvorschläge, dann die Befehle – Leerzeichen · Löschen ·
+   Enter · Zeichen …; **loslassen** nimmt. Sofort loslassen nimmt den ersten Vorschlag.
+4. **Sechs Punkte** (······) löschen das letzte Zeichen.
+
+Ein unbekanntes Wort wird am Wortende korrigiert („hetllo“ → „hallo“, typische Morsefehler kosten wenig); **Löschen**
+direkt danach nimmt die Korrektur zurück. Umlaute: ä ·−·− · ö −−−· · ü ··−− · ß ···−−·· – Ziffern und
+Satzzeichen nach dem internationalen Morsealphabet, alles Weitere über „Zeichen“.
+Die Tastaturart steht unter *Einstellungen → Tastatur* und in der Einrichtung per Taster unter „Schreiben“.
 
 **Wortvorschläge** stehen in der blauen Zeile direkt über den Farben: Sie ergänzen das angefangene Wort oder schlagen
 das nächste vor („guten“ → „Morgen“). Ein Vorschlag schreibt das ganze Wort samt Leerzeichen; die Vorschläge lernen
@@ -191,11 +249,14 @@ MouseScan.exe --signal tap      # oder: down | up | pause | settings | setup | m
 ```
 
 Die Befehle gehen über die lokale Named Pipe `MouseScan.Switch` (nur für den angemeldeten Benutzer) –
-geeignet für AutoHotkey, Stream Deck, Arduino-Taster oder Kamera-Schalter.
+geeignet für AutoHotkey, Stream Deck, Arduino-Taster oder Kamera-Schalter. Auf dem Mac genauso:
+`/Applications/MouseScan.app/Contents/MacOS/MouseScan --signal tap` (dort ist es ein Unix-Socket).
 
 ## Entwickeln
 
-Voraussetzung: .NET 10 SDK, Windows.
+Voraussetzung: .NET 10 SDK, Windows. Die Mac-Fassung baut auch unter Windows (ihre Fenster lassen sich dort als Bilder
+prüfen: `dotnet run --project src/MouseScan.Mac -- --screenshots artifacts/mac-bilder`); laufen und packen
+(`build/pack-mac.sh`) nur auf einem Mac.
 
 ```powershell
 dotnet build MouseScan.slnx
@@ -204,12 +265,21 @@ dotnet run --project src/MouseScan.App
 ./build/pack.ps1 -Version 0.2.0        # lokaler Installer nach artifacts/releases
 ```
 
+Bilder und Video für die Doku erzeugt die App selbst (das Video braucht `ffmpeg` im PATH):
+
+```powershell
+src/MouseScan.App/bin/Debug/net10.0-windows/MouseScan.exe --screenshots artifacts/bilder
+src/MouseScan.App/bin/Debug/net10.0-windows/MouseScan.exe --promo artifacts/promo/mousescan-promo.mp4
+```
+
 | Ordner | Inhalt |
 |---|---|
 | `src/MouseScan.Core` | plattformunabhängige Logik: Scan-Navigator, Bedienarten, Wortampel, Linien-Scan, Klick-Auswahl, Ziel-Magnet, Menü-Katalog, Einrichtung, Filter, Wortvorhersage (automatisch getestet) |
 | `src/MouseScan.App` | Windows-Teil: globale Taster-Erfassung, SendInput, UI Automation, AppBar, Oberfläche, Updates |
+| `src/MouseScan.Mac` | Mac-Fassung (Avalonia): Leiste, Linien, Einrichtung, Einstellungen, Menüleisten-Symbol, Updates |
+| `src/MouseScan.Mac.Native` | macOS-Systemzugriff: Event-Tap für den Taster, CGEvent (Klicks, Tasten), Bedienungshilfen (AX), AppKit |
 | `tests/` | xUnit-Tests des Kerns |
-| `build/` | Paketierung (`pack.ps1`), Icon-Erzeugung |
+| `build/` | Paketierung (`pack.ps1`, Mac: `pack-mac.sh`), Icon-Erzeugung, Release-Text |
 | `.github/workflows` | CI (Build + Test) und Release (Installer + Update-Feed) |
 
 ### Änderungen einbringen
@@ -228,7 +298,8 @@ Erzwungen wird das durch eine Schutzregel für `main` (GitHub: *Settings → Rul
 Prüfung „Bauen und Testen“ muss bestanden sein, kein Force-Push, kein Löschen. Soll zusätzlich eine zweite Person
 freigeben, dort „Required approvals“ auf 1 setzen (den eigenen Pull Request kann man auf GitHub nicht selbst freigeben).
 
-Jeder Pull Request baut außerdem probeweise den Installer (Prüfung „Installer (Probe)“). Die `Setup.exe` dieses
+Jeder Pull Request baut außerdem probeweise die Installer (Prüfungen „Installer (Probe)“ und „Mac-Installer (Probe)“,
+die zweite auf einem Mac-Runner von GitHub). Die `Setup.exe` dieses
 Stands liegt fünf Tage als Artefakt am CI-Lauf und lässt sich so vor dem Mergen ausprobieren. Dieselbe Prüfung liest
 auch die Skripte des Release-Workflows ein (`build/check-workflows.ps1`), damit ein Fehler dort nicht erst beim
 Veröffentlichen auffällt.
@@ -251,7 +322,14 @@ Release; nach der Korrektur eine neue Version taggen. Installierte Versionen hol
 wird beim Bauen automatisch auf dieses Repository gesetzt. Eine Version mit Zusatz (`v0.3.0-beta.1`) wird als
 Vorabversion veröffentlicht und nur an Installationen verteilt, die „Vorabversionen erhalten“ eingeschaltet haben.
 
+Nach den Windows-Dateien baut ein zweiter Job auf einem Mac-Runner die Mac-Installer (Apple Silicon und Intel) und
+hängt sie an denselben Release (`build/pack-mac.sh`; eigener Update-Kanal je Prozessor).
+
 Optional: Code-Signatur (z. B. Azure Trusted Signing) in `release.yml` aktivieren, um SmartScreen-Warnungen zu vermeiden.
+Für den Mac genügt schon ein gleichbleibendes, selbst erstelltes Zertifikat, damit macOS die Erlaubnisse über Updates
+hinweg behält: als Base64 in den Repository-Secrets `MAC_SIGN_P12` und `MAC_SIGN_PASSWORD` hinterlegen – nie ins
+Repository. Ohne Warnung beim ersten Öffnen geht es nur mit einem Apple-Developer-Zertifikat und Beglaubigung
+(Notarisierung).
 
 **Updates lokal testen** (ohne GitHub): zwei Versionen in denselben Ordner packen, die ältere als portable Fassung
 starten – sie findet die neuere über den Ordner als Update-Quelle.

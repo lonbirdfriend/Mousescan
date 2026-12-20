@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Systemzugriff unter macOS: Taster (Event-Tap), Maus- und Tastatureingaben (CGEvent), Bedienungshilfen
+       (AXUIElement), Fensterebenen (AppKit über die Objective-C-Laufzeit). Reines P/Invoke ohne Xcode –
+       baut deshalb auch unter Windows, läuft aber nur auf dem Mac. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>MouseScan.Mac.Native</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MouseScan.Core\MouseScan.Core.csproj" />
+  </ItemGroup>
+
+</Project>

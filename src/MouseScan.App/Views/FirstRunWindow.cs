@@ -39,6 +39,10 @@ internal sealed class FirstRunWindow : Window
     private Border? _previewLine;
     private FrameworkElement? _previewHost;
     private int _previewShown = -1;
+    private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
+    private TourScene? _scene;
+    private Border? _sceneFrame;
+    private readonly System.Diagnostics.Stopwatch _sceneClock = new();
     private bool _learning;
     private bool _done;
     private DateTime _lastActivity = DateTime.Now;
@@ -53,7 +57,7 @@ internal sealed class FirstRunWindow : Window
         _openSettings = openSettings;
         Title = "Mouse Scan einrichten";
         Width = 960;
-        Height = Math.Min(760, SystemParameters.WorkArea.Height - 24);
+        Height = Math.Min(800, SystemParameters.WorkArea.Height - 24);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ResizeMode = ResizeMode.NoResize;
         Topmost = true;
@@ -84,12 +88,31 @@ internal sealed class FirstRunWindow : Window
 
     public SetupWizard Wizard => _wizard;
 
+    /// <summary>Für Bilder und das Vorstellungsvideo: das bewegte Bild auf einem festen Zeitpunkt anhalten.</summary>
+    public void FreezeScene(double ms)
+    {
+        _frozenAt = ms;
+        _scene?.Update(ms);
+    }
+
+    private double? _frozenAt;
+
     private UIElement BuildFrame()
     {
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
         DockPanel.SetDock(_stepLabel, Dock.Right);
         head.Children.Add(_stepLabel);
-        head.Children.Add(new TextBlock { Text = "Mouse Scan einrichten", FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = Blue });
+        DockPanel.SetDock(_dots, Dock.Right);
+        head.Children.Add(_dots);
+        var brand = new StackPanel { Orientation = Orientation.Horizontal };
+        brand.Children.Add(new Border
+        {
+            Width = 26, Height = 26, CornerRadius = new CornerRadius(13), Background = Ui.Highlight, Margin = new Thickness(0, 0, 10, 0),
+            BorderBrush = Ink, BorderThickness = new Thickness(5),
+        });
+        brand.Children.Add(new TextBlock { Text = "Mouse Scan", FontSize = 19, FontWeight = FontWeights.Bold, Foreground = Ink, VerticalAlignment = VerticalAlignment.Center });
+        brand.Children.Add(new TextBlock { Text = "  einrichten", FontSize = 19, Foreground = Dim, VerticalAlignment = VerticalAlignment.Center });
+        head.Children.Add(brand);
 
         var more = new Button { Content = "Einstellungen für Betreuende …", Padding = new Thickness(14, 6, 14, 6), Background = Brushes.White, FontSize = 14, Focusable = false };
         more.Click += (_, _) => { Close(); _openSettings(); };
@@ -125,6 +148,7 @@ internal sealed class FirstRunWindow : Window
         if (_stepBar != null && _stepHost != null)
             _stepBar.Width = Math.Max(0, _stepHost.ActualWidth - 28) * _wizard.StepProgress(_clock());
         UpdatePreview();
+        _scene?.Update(_frozenAt ?? _sceneClock.Elapsed.TotalMilliseconds);
 
         // Bleibt die Einrichtung 15 Minuten unberührt, endet sie von selbst – niemand bleibt darin hängen.
         // Ein schon bestätigter Taster und die bisherige Auswahl werden übernommen.
@@ -189,10 +213,52 @@ internal sealed class FirstRunWindow : Window
         _previewHost = null;
         _previewShown = -1;
         var (n, of) = _wizard.Progress;
-        _stepLabel.Text = of == 0 ? "" : $"Schritt {n} von {of}";
+        _stepLabel.Text = of == 0 ? "" : $"{n} / {of}";
+        _dots.Children.Clear();
+        for (int i = 1; i <= of; i++)
+            _dots.Children.Add(new Border
+            {
+                Width = i == n ? 26 : 10, Height = 10, CornerRadius = new CornerRadius(5), Margin = new Thickness(3, 0, 3, 0),
+                Background = i == n ? Blue : i < n ? Ui.Brush("#FF93C5FD") : Line,
+            });
         _title.Text = _wizard.Title;
         _text.Text = _wizard.Text;
+        bool guided = of > 0;
+        _text.FontSize = guided ? 18 : 19;
         _body.Children.Clear();
+
+        // Einführung: oben das bewegte Bild, darunter die Wahl
+        var scene = guided ? TourScene.For(_wizard.Step, SceneVariant(), _wizard.CandidateName != null) : null;
+        if (scene == null) { _scene = null; _sceneFrame = null; }
+        else if (_scene?.Id != scene.Id)
+        {
+            _scene = scene;
+            _sceneFrame = TourScene.Frame(scene, _wizard.Step == SetupStep.Switch ? 300 : 270);
+            _sceneClock.Restart();
+            scene.Update(0);
+        }
+        if (_sceneFrame != null)
+        {
+            (_sceneFrame.Parent as Panel)?.Children.Remove(_sceneFrame);
+            var panel = new DockPanel();
+            DockPanel.SetDock(_sceneFrame, Dock.Top);
+            _sceneFrame.Margin = new Thickness(0, 0, 0, 14);
+            _sceneFrame.VerticalAlignment = VerticalAlignment.Top;
+            panel.Children.Add(_sceneFrame);
+            if (_wizard.Step == SetupStep.Switch)
+            {
+                if (_wizard.SwitchWarning.Length > 0)
+                    panel.Children.Add(new TextBlock { Text = _wizard.SwitchWarning, FontSize = 16, Foreground = Brushes.DarkOrange, TextWrapping = TextWrapping.Wrap });
+                _foot.Text = "Die linke Maustaste, Tab und Esc werden nicht eingelernt – sie bleiben für helfende Personen frei.";
+            }
+            else
+            {
+                panel.Children.Add(OptionsPanel());
+                _foot.Text = "Die Markierung läuft von selbst. Taster drücken, wenn das Richtige leuchtet. (Anklicken mit der Maus geht auch.)";
+            }
+            _body.Children.Add(panel);
+            return;
+        }
 
         switch (_wizard.Step)
         {
@@ -217,6 +283,20 @@ internal sealed class FirstRunWindow : Window
                 _foot.Text = "Die Markierung läuft von selbst. Taster drücken, wenn das Richtige leuchtet. (Anklicken mit der Maus geht auch.)";
                 break;
         }
+    }
+
+    /// <summary>Was das Bild zeigen soll: die gerade markierte Wahl – sonst die aktuelle Einstellung.</summary>
+    private string SceneVariant()
+    {
+        var hi = _wizard.HighlightedId;
+        var s = _wizard.Settings;
+        return _wizard.Step switch
+        {
+            SetupStep.TourClick => hi is "before" or "after" ? hi : s.Mouse.ClickChoice ? "after" : "before",
+            SetupStep.TourWrite => Enum.TryParse<KeyboardKind>(hi, out _) ? hi! : s.Keyboard.Kind.ToString(),
+            SetupStep.TourWords => hi is "words-on" or "words-off" ? hi : s.Keyboard.WordPrediction ? "words-on" : "words-off",
+            _ => "",
+        };
     }
 
     private UIElement SwitchPanel()
@@ -306,12 +386,57 @@ internal sealed class FirstRunWindow : Window
 
     private UIElement OptionsPanel()
     {
-        var list = new UniformGrid { Columns = 1 };
+        // Geführt mit wenigen Feldern: als Kacheln nebeneinander – darüber hat das Bild Platz.
+        bool tiles = _wizard.Progress.Of > 0 && _wizard.Options.Count <= 4;
+        var list = new UniformGrid { Columns = tiles ? _wizard.Options.Count : 1, VerticalAlignment = tiles ? VerticalAlignment.Top : VerticalAlignment.Stretch };
         // Viele Felder (lange Listen): etwas kompakter, damit alle ohne Scrollen auf die Seite passen.
         bool compact = _wizard.Options.Count > 6;
         for (int i = 0; i < _wizard.Options.Count; i++)
-            list.Children.Add(OptionCard(_wizard.Options[i], i, i == _wizard.Highlight, compact));
+            list.Children.Add(tiles ? OptionTile(_wizard.Options[i], i, i == _wizard.Highlight)
+                : OptionCard(_wizard.Options[i], i, i == _wizard.Highlight, compact));
         return list;
+    }
+
+    /// <summary>Kachel: Titel oben, Erklärung darunter. Markiert wie die Karten (dunkel, Rahmen, Ablaufbalken).</summary>
+    private UIElement OptionTile(SetupOption o, int index, bool hi)
+    {
+        var stack = new StackPanel { Margin = new Thickness(18, 14, 18, 18) };
+        stack.Children.Add(new TextBlock
+        {
+            Text = o.Title, FontSize = 23, FontWeight = FontWeights.Bold, Foreground = hi ? Brushes.White : Ink, TextWrapping = TextWrapping.Wrap,
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = o.Text, FontSize = 15, Foreground = hi ? Ui.Brush("#FFE5E7EB") : Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
+        });
+        if (o.Current)
+            stack.Children.Add(new Border
+            {
+                Margin = new Thickness(0, 10, 0, 0), Padding = new Thickness(10, 2, 10, 3), CornerRadius = new CornerRadius(10),
+                HorizontalAlignment = HorizontalAlignment.Left, Background = hi ? Blue : Ui.Brush("#FFDBEAFE"),
+                Child = new TextBlock { Text = "✓ eingestellt", FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = hi ? Brushes.White : Blue },
+            });
+        var grid = new Grid();
+        grid.Children.Add(stack);
+        var card = new Border
+        {
+            Margin = new Thickness(5, 0, 5, 0), CornerRadius = new CornerRadius(18), MinHeight = 120,
+            Background = hi ? Ink : Soft, BorderBrush = hi ? Blue : Line, BorderThickness = new Thickness(hi ? 4 : 1),
+            Child = grid, Cursor = Cursors.Hand,
+        };
+        card.MouseLeftButtonUp += (_, _) => { _lastActivity = DateTime.Now; _wizard.Choose(index, _clock()); };
+        if (hi)
+        {
+            var bar = new Border
+            {
+                Height = 6, Width = 0, CornerRadius = new CornerRadius(3), Margin = new Thickness(14, 0, 14, 7), Background = Blue,
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false,
+            };
+            grid.Children.Add(bar);
+            _stepBar = bar;
+            _stepHost = card;
+        }
+        return card;
     }
 
     /// <summary>Markiert: dunkle Fläche, weiße Schrift, Ablaufbalken – auch ohne Farbsehen eindeutig.</summary>

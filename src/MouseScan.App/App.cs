@@ -79,7 +79,7 @@ internal sealed class App : Application
         _predictor.LoadUserWords(AppPaths.UserWordsFile);
         _layouts = LayoutStore.LoadAll(AppPaths.LayoutsDir);
 
-        var kb = new KeyboardController(_settings, LayoutStore.Pick(_layouts, _settings.Keyboard.LayoutId), _predictor);
+        var kb = new KeyboardController(_settings, LayoutStore.For(_layouts, _settings.Keyboard), _predictor) { Layers = _layouts };
         var desk = new DesktopController(_settings);
         _ctl = new AppController(kb, desk, _settings);
         _fb = new FeedbackService(_settings);
@@ -138,6 +138,7 @@ internal sealed class App : Application
         };
         kb.Changed += () => _dirty = true;
         kb.Nav.Feedback += _fb.Play;
+        kb.Morse.Feedback += _fb.Play;
         kb.Nav.Announce += _fb.Speak;
         kb.Nav.Fault += ex => Log.Error("Auswahl (Schreiben)", ex);
 
@@ -236,7 +237,9 @@ internal sealed class App : Application
             OnPauseChanged();
             _fb.Play(Core.Scanning.FeedbackKind.Wake);
         }
-        if ((DateTime.Now - _lastTopmost).TotalSeconds > 3)
+        // Fensterreihenfolge prüfen – öfter, solange ein fremdes Menü über der Leiste liegt (geht es zu, kommt die
+        // Leiste schnell wieder nach vorn).
+        if ((DateTime.Now - _lastTopmost).TotalSeconds > (_steppedBackFor != IntPtr.Zero ? 0.5 : 3))
         {
             _lastTopmost = DateTime.Now;
             AssertOrder();
@@ -309,12 +312,41 @@ internal sealed class App : Application
     /// <summary>
     /// Beide Fenster bleiben ganz oben – das Linien-Overlay über der Leiste: Die Linien sind so auch auf der Leiste
     /// zu sehen (man sieht sie über die ganze Bildschirmhöhe kommen und kann das Drücken besser abpassen).
+    /// Ausnahme: Ein Menü oder Popup eines anderen Programms liegt über der Leiste (z. B. die ausgeblendeten Symbole
+    /// der Taskleiste oder deren Kontextmenüs). Dann tritt die Leiste dahinter zurück, bis es wieder zu ist – sonst
+    /// wäre es verdeckt und ließe sich nicht anklicken.
     /// </summary>
     private void AssertOrder()
     {
-        Ui.AssertTopmost(_dock);
+        var popups = _dock.IsVisible ? SystemPopups.Over(DockRectRaw(), ScreenRaw()) : new List<IntPtr>();
+        if (popups.Count == 0)
+        {
+            _steppedBackFor = IntPtr.Zero;
+            Ui.AssertTopmost(_dock);
+        }
+        else
+        {
+            // Direkt unter das unterste dieser Popups – die Leiste bleibt dabei über normalen Fenstern.
+            var lowest = popups[^1];
+            Ui.PlaceBelow(_dock, lowest);
+            if (lowest != _steppedBackFor) Log.Info($"Leiste tritt hinter {SystemPopups.ClassName(lowest)} zurück");
+            _steppedBackFor = lowest;
+        }
         Ui.AssertTopmost(_overlay);
     }
+
+    private IntPtr _steppedBackFor;
+
+    private Native.RECT DockRectRaw()
+    {
+        Native.GetWindowRect(new WindowInteropHelper(_dock).Handle, out var r);
+        return r;
+    }
+
+    private Native.RECT ScreenRaw() => new()
+    {
+        Left = _screenPx.Left, Top = _screenPx.Top, Right = _screenPx.Right, Bottom = _screenPx.Bottom,
+    };
 
     // ================================================================== Ausblenden
 
@@ -352,7 +384,7 @@ internal sealed class App : Application
             if (fs == _fullscreenSeen) return;
             if (_ctl.Mode == AppMode.Sleep) { _fullscreenSeen = fs; return; }
             // Nicht mitten in einer Auswahl ausblenden – beim nächsten Blick noch einmal versuchen.
-            bool idle = !_ctl.IsDown && (_ctl.Mode == AppMode.Keyboard ? !_ctl.Keyboard.Nav.IsOpen : _ctl.Desktop.Phase == DesktopPhase.Idle);
+            bool idle = !_ctl.IsDown && (_ctl.Mode == AppMode.Keyboard ? _ctl.Keyboard.Idle : _ctl.Desktop.Phase == DesktopPhase.Idle);
             if (!idle) return;
             _fullscreenSeen = fs;
             _autoHidden = true;
@@ -458,7 +490,7 @@ internal sealed class App : Application
         if (!_settings.Keyboard.AutoReturnAfterEnter) return;
         var info = await FocusProbe.ReadAsync(700);
         Log.Info($"Nach Enter: Fokus {(info == null ? "unbekannt" : info.Kind)}, {(info is { Editable: false } ? "zurück zum Klicken" : "weiter schreiben")}");
-        if (info is { Editable: false } && _ctl.Mode == AppMode.Keyboard && !_ctl.Keyboard.Nav.IsOpen && !_ctl.IsDown && !Paused)
+        if (info is { Editable: false } && _ctl.Mode == AppMode.Keyboard && _ctl.Keyboard.Idle && !_ctl.IsDown && !Paused)
             _ctl.SetMode(AppMode.Desktop);
     }
 
@@ -608,7 +640,7 @@ internal sealed class App : Application
 
         _ctl.Settings = _settings;
         _ctl.Keyboard.Settings = _settings;
-        _ctl.Keyboard.Layout = LayoutStore.Pick(_layouts, _settings.Keyboard.LayoutId);
+        _ctl.Keyboard.Layout = LayoutStore.For(_layouts, _settings.Keyboard);
         _ctl.Keyboard.Abort();
         _ctl.Desktop.Settings = _settings;
         _ctl.Desktop.Reset();

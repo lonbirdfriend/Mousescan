@@ -61,6 +61,59 @@ internal static class Screenshots
             for (int t = 200; t <= 2100; t += 20) app.Tick(Ms(t));
             Dock(app, s, Ms(2100), $"wortampel-befehle{suffix}.png", "Hallo, wie geht", keyboard: true, dir);
 
+            // QWERTZ: gehalten – die Reihen laufen; dann eine Reihe gewählt, die Tasten laufen
+            var sq = Demo(theme);
+            sq.Keyboard.Kind = KeyboardKind.Qwertz;
+            (app, kb) = Controllers(sq);
+            app.SetMode(AppMode.Keyboard);
+            kb.SetContext("Hallo, wie ge");
+            kb.OnDown(Ms(0));
+            for (int t = 0; t <= 3000; t += 20) app.Tick(Ms(t));
+            Dock(app, sq, Ms(3000), $"qwertz-reihen{suffix}.png", "Hallo, wie ge", keyboard: true, dir);
+            kb.OnUp(Ms(3000));
+            for (int t = 3000; t <= 6500; t += 20) app.Tick(Ms(t));
+            Dock(app, sq, Ms(6500), $"qwertz-tasten{suffix}.png", "Hallo, wie ge", keyboard: true, dir);
+
+            // QWERTZ: Sonderzeichen-Ebene, die Reihen laufen
+            (app, kb) = Controllers(sq);
+            app.SetMode(AppMode.Keyboard);
+            kb.SetContext("Hallo, wie ge");
+            kb.RootItems().First(i => i.Tag is RowTag { Row: 4 }).Children!().First(i => i.Label == "#+=").Execute!();
+            kb.OnDown(Ms(0));
+            for (int t = 0; t <= 4000; t += 20) app.Tick(Ms(t));
+            Dock(app, sq, Ms(4000), $"qwertz-zeichen{suffix}.png", "Hallo, wie ge", keyboard: true, dir);
+
+            // Morse: „·−“ eingegeben, gerade wird noch ein Punkt gedrückt (→ L wäre ·−··, hier ·−· = R)
+            var sm = Demo(theme);
+            sm.Keyboard.Kind = KeyboardKind.Morse;
+            (app, kb) = Controllers(sm);
+            app.SetMode(AppMode.Keyboard);
+            kb.SetContext("Hallo, wie ge");
+            double tm = 0;
+            void Press(double ms) { kb.OnDown(Ms(tm)); for (double e = tm + ms; tm <= e; tm += 20) app.Tick(Ms(tm)); kb.OnUp(Ms(tm)); tm += 100; app.Tick(Ms(tm)); }
+            Press(150); Press(700);
+            Dock(app, sm, Ms(tm), $"morse{suffix}.png", "Hallo, wie ge", keyboard: true, dir);
+            Press(150);
+            for (double e = tm + 600; tm <= e; tm += 20) app.Tick(Ms(tm));    // Pause: „r“ wird geschrieben
+            Dock(app, sm, Ms(tm), $"morse-geschrieben{suffix}.png", "Hallo, wie ger", keyboard: true, dir);
+            // lange gehalten: die Befehle laufen
+            kb.OnDown(Ms(tm));
+            for (double e = tm + 2600; tm <= e; tm += 20) app.Tick(Ms(tm));
+            Dock(app, sm, Ms(tm), $"morse-befehle{suffix}.png", "Hallo, wie ger", keyboard: true, dir);
+
+            // Morse: „hetllo“ – das „a“ (·−) ist in „e t“ zerfallen; nach der Wortpause wird korrigiert
+            (app, kb) = Controllers(sm);
+            app.SetMode(AppMode.Keyboard);
+            kb.SetContext("");
+            tm = 0;
+            foreach (var code in new[] { "....", ".", "-", ".-..", ".-..", "---" })
+            {
+                foreach (char c in code) Press(c == '.' ? 150 : 700);
+                for (double e = tm + 1300; tm <= e; tm += 20) app.Tick(Ms(tm));
+            }
+            for (double e = tm + 2600; tm <= e; tm += 20) app.Tick(Ms(tm));
+            Dock(app, sm, Ms(tm), $"morse-korrektur{suffix}.png", "Hallo ", keyboard: true, dir);
+
             // Klick-Modus: Ruhezustand und gehaltenes Menü
             (app, _) = Controllers(s);
             Dock(app, s, Ms(0), $"klicken-ruhe{suffix}.png", "", keyboard: false, dir);
@@ -96,8 +149,6 @@ internal static class Screenshots
             if (theme == ThemeKind.Dark)
             {
                 var hub = new SwitchInputHub(s, Application.Current.Dispatcher);
-                var fr = new FirstRunWindow(s.Clone(), hub, null, switchKnown: false, () => TimeSpan.Zero, _ => { }, () => { });
-                Save(fr, 960, 700, Path.Combine(dir, "einrichtung-taster.png"));
                 // Mit dem Taster geöffnet: Übersicht · Tempo eines Bereichs (mit Vorschau) · ein Menü anpassen
                 FirstRunWindow Setup(params string[] path)
                 {
@@ -107,9 +158,31 @@ internal static class Screenshots
                     w.Wizard.Tick(TimeSpan.FromSeconds(5));
                     return w;
                 }
-                Save(Setup(), 960, 700, Path.Combine(dir, "einrichtung-uebersicht.png"));
-                Save(Setup("tempo", "menu"), 960, 700, Path.Combine(dir, "einrichtung-tempo.png"));
-                Save(Setup("menus", "main"), 960, 700, Path.Combine(dir, "einrichtung-menue.png"));
+                // Die Einführung beim ersten Start: jede Seite mit ihrem bewegten Bild (fester Zeitpunkt)
+                FirstRunWindow Tour(double sceneMs, params string[] path)
+                {
+                    var w = new FirstRunWindow(s.Clone(), hub, null, switchKnown: false, () => TimeSpan.FromSeconds(30), _ => { }, () => { });
+                    w.Wizard.OnLearned(SwitchSourceKind.Keyboard, 0x7C, "F13", TimeSpan.Zero);
+                    w.Wizard.OnLearned(SwitchSourceKind.Keyboard, 0x7C, "F13", TimeSpan.Zero);
+                    foreach (var id in path)
+                        w.Wizard.Choose(w.Wizard.Options.ToList().FindIndex(o => o.Id == id), TimeSpan.Zero);
+                    w.Wizard.Tick(TimeSpan.FromSeconds(1));
+                    w.FreezeScene(sceneMs);
+                    return w;
+                }
+                var welcome = new FirstRunWindow(s.Clone(), hub, null, switchKnown: false, () => TimeSpan.Zero, _ => { }, () => { });
+                welcome.FreezeScene(700);
+                Save(welcome, 960, 800, Path.Combine(dir, "einfuehrung-1-willkommen.png"));
+                Save(Tour(2600), 960, 800, Path.Combine(dir, "einfuehrung-2-regel.png"));
+                Save(Tour(3500, "next", "slow", "hold"), 960, 800, Path.Combine(dir, "einfuehrung-3-klicken.png"));
+                Save(Tour(2300, "next", "slow", "hold", "after"), 960, 800, Path.Combine(dir, "einfuehrung-4-scrollen.png"));
+                Save(Tour(3100, "next", "slow", "hold", "after", "next"), 960, 800, Path.Combine(dir, "einfuehrung-5-schreiben.png"));
+                Save(Tour(3300, "next", "slow", "hold", "after", "next", "Wortampel"), 960, 800, Path.Combine(dir, "einfuehrung-6-woerter.png"));
+                Save(Tour(4000, "next", "slow", "hold", "after", "next", "Wortampel", "words-on"), 960, 800, Path.Combine(dir, "einfuehrung-7-ausblenden.png"));
+
+                Save(Setup(), 960, 800, Path.Combine(dir, "einrichtung-uebersicht.png"));
+                Save(Setup("tempo", "menu"), 960, 800, Path.Combine(dir, "einrichtung-tempo.png"));
+                Save(Setup("menus", "main"), 960, 800, Path.Combine(dir, "einrichtung-menue.png"));
                 var sw = new SettingsWindow(s.Clone(), LayoutStore.LoadAll(null), hub, _ => { });
                 Save(sw, 820, 720, Path.Combine(dir, "einstellungen.png"));
                 foreach (var (tab, name) in new[] { (1, "tempo"), (3, "klicken"), (4, "menues") })
@@ -135,7 +208,8 @@ internal static class Screenshots
     {
         var p = new WordPredictor();
         p.LoadBuiltIn();
-        var kb = new KeyboardController(s, LayoutStore.Pick(LayoutStore.LoadAll(null), s.Keyboard.LayoutId), p);
+        var all = LayoutStore.LoadAll(null);
+        var kb = new KeyboardController(s, LayoutStore.For(all, s.Keyboard), p) { Layers = all };
         var app = new AppController(kb, new DesktopController(s), s);
         return (app, kb);
     }

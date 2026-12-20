@@ -62,6 +62,15 @@ internal static class Ui
                 Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
     }
 
+    /// <summary>Fenster direkt unter <paramref name="above"/> einreihen (bleibt dabei „immer oben“).</summary>
+    public static void PlaceBelow(Window w, IntPtr above)
+    {
+        if (!w.IsVisible) return;
+        var h = new WindowInteropHelper(w).Handle;
+        if (h != IntPtr.Zero)
+            Native.SetWindowPos(h, above, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+    }
+
     public static Window Overlay(Window w, bool clickThrough)
     {
         w.WindowStyle = WindowStyle.None;
