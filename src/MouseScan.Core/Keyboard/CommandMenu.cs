@@ -39,7 +39,7 @@ public static class CommandMenu
         new("▶ rechts", "rechts", MenuActionKind.Command, Command: KeyCommand.Right, Repeat: true),
         new("⌫ Wort", "Wort löschen", MenuActionKind.Command, Command: KeyCommand.DeleteWord, Repeat: true, RepeatLimit: 5),
         new("↶ Rückgängig", "rückgängig", MenuActionKind.Command, Command: KeyCommand.Undo),
-        new("Tab", "nächstes Feld", MenuActionKind.Command, Command: KeyCommand.Tab),
+        new("⇥ Nächstes Feld", "nächstes Feld", MenuActionKind.Command, Command: KeyCommand.Tab),
         new("Ausblenden", "ausblenden", MenuActionKind.Sleep),
     };
 

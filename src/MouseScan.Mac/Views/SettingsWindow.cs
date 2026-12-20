@@ -19,7 +19,7 @@ using MouseScan.Mac.Services;
 
 namespace MouseScan.Mac.Views;
 
-/// <summary>Einstellungen für Betreuungspersonen. Arbeitet auf einer Kopie, gespeichert wird erst mit „Speichern“.</summary>
+/// <summary>Einstellungen für Assistierende. Arbeitet auf einer Kopie, gespeichert wird erst mit „Speichern“.</summary>
 internal sealed class SettingsWindow : Window
 {
     private readonly AppSettings _s;
@@ -217,10 +217,12 @@ internal sealed class SettingsWindow : Window
         p.Children.Add(Advanced(adv));
         Slider(adv, "Zusatzzeit erstes Feld", "Das erste Feld einer Ebene bleibt um diese Zeit länger markiert – Zeit zum Orientieren.", 0, 2500, 50, () => _s.Timing.FirstItemExtraMs, v => _s.Timing.FirstItemExtraMs = (int)v, Ms);
         Slider(adv, "Durchläufe bis zum Schließen", "Wie oft ein Menü ohne Auswahl durchläuft, bevor es sich schließt.", 1, 6, 1, () => _s.Timing.Loops, v => _s.Timing.Loops = (int)v, v => $"{v:0}×");
-        Slider(adv, "Reaktionsausgleich", "Wählt man kurz nach dem Weiterspringen, zählt noch das vorige Feld. 0 = aus.", 0, 600, 25, () => _s.Timing.ReactionGraceMs, v => _s.Timing.ReactionGraceMs = (int)v, Ms);
+        Slider(adv, "Reaktionsausgleich", "Standard 30 ms: genommen wird, was beim Drücken zu sehen ist. Wer oft knapp zu spät drückt, kann ihn erhöhen – dann zählt ein Druck kurz nach dem Weiterspringen noch für das vorige Feld.", 0, 600, 10, () => _s.Timing.ReactionGraceMs, v => _s.Timing.ReactionGraceMs = (int)v, Ms);
         Slider(adv, "Mindestdruckdauer", "Kürzere Berührungen werden ignoriert (hilft bei Tremor oder Spastik).", 0, 800, 25, () => _s.Timing.MinPressMs, v => _s.Timing.MinPressMs = (int)v, Ms);
         Slider(adv, "Wiederholsperre", "Erneutes Drücken kurz nach dem Loslassen wird ignoriert (Nachzucken).", 0, 1500, 25, () => _s.Timing.IgnoreRepeatMs, v => _s.Timing.IgnoreRepeatMs = (int)v, Ms);
         Slider(adv, "Entprellung", "Filtert Kontaktprellen einfacher Taster.", 0, 150, 5, () => _s.Timing.DebounceMs, v => _s.Timing.DebounceMs = (int)v, Ms);
+        Slider(adv, "Wackler beim Halten überbrücken", "Öffnet der Kontakt beim Halten kurz (Zittern, alter Taster), zählt das erst nach dieser Zeit als Loslassen. Bei starkem Zittern höher stellen.",
+            0, 300, 10, () => _s.Timing.ReleaseDebounceMs, v => _s.Timing.ReleaseDebounceMs = (int)v, Ms);
         Slider(adv, "Wiederholung: Verzögerung", "Löschen und Pfeile wiederholen sich beim Halten nach dieser Zeit …", 200, 2000, 50, () => _s.Timing.RepeatDelayMs, v => _s.Timing.RepeatDelayMs = (int)v, Ms);
         Slider(adv, "Wiederholung: Abstand", "… und dann in diesem Abstand.", 100, 1500, 50, () => _s.Timing.RepeatIntervalMs, v => _s.Timing.RepeatIntervalMs = (int)v, Ms);
         Slider(adv, "Linien-Scan abbrechen", "So lange in der Feinjustierung halten bricht ab, statt zu klicken.", 2000, 12000, 250, () => _s.Timing.CancelHoldMs, v => _s.Timing.CancelHoldMs = (int)v, Ms);
@@ -244,15 +246,19 @@ internal sealed class SettingsWindow : Window
         p.Children.Add(Small($"Eigene Layouts als JSON in {AppPaths.LayoutsDir} ablegen (Vorlage: README)."));
         p.Children.Add(Small("Das Tempo von Zeilen, Tasten und Buchstaben steht unter „Bedienung & Tempo“."));
 
-        Slider(p, "Morse: Pause bis zum Buchstaben", "So lange nach dem letzten Punkt oder Strich warten, dann wird der Buchstabe geschrieben. Ob ein Druck Punkt oder Strich ist, entscheidet „kurz tippen“ unter „Bedienung & Tempo“.",
-            400, 5000, 100, () => _s.Keyboard.Morse.PauseMs, v => _s.Keyboard.Morse.PauseMs = (int)v, Ms);
-        Slider(p, "Morse: Halten für Befehle", "So lange gedrückt halten, dann laufen die Wortvorschläge und Befehle – sofort loslassen nimmt den ersten Vorschlag.",
-            1000, 8000, 100, () => _s.Keyboard.Morse.CommandHoldMs, v => _s.Keyboard.Morse.CommandHoldMs = (int)v, Ms);
-        Slider(p, "Morse: Wortpause", "So lange nach einem Buchstaben nichts drücken, dann folgt von selbst ein Leerzeichen (wie die Wortpause beim Funken). Ganz links = aus.",
+        Combo(p, "Morse-Tempo", MorseSettings.TempoNames, () => _s.Keyboard.Morse.Tempo, v => _s.Keyboard.Morse.Tempo = v);
+        p.Children.Add(Small("Wer sicher morst, wird mit „schnell“ deutlich flotter: kürzere Striche, kürzere Pause bis zum Buchstaben. Die drei Zeiten darunter gelten nur bei „eigenes“."));
+        Slider(p, "Morse (eigenes): Grenze Punkt/Strich", "Kürzer gedrückt = Punkt, länger = Strich. Ganz links = wie „kurz tippen“ unter „Bedienung & Tempo“.",
+            0, 1500, 10, () => _s.Keyboard.Morse.DashMs, v => _s.Keyboard.Morse.DashMs = (int)v, v => v < 1 ? "wie kurz tippen" : Ms(v));
+        Slider(p, "Morse (eigenes): Pause bis zum Buchstaben", "So lange nach dem letzten Punkt oder Strich warten, dann wird der Buchstabe geschrieben.",
+            300, 5000, 50, () => _s.Keyboard.Morse.PauseMs, v => _s.Keyboard.Morse.PauseMs = (int)v, Ms);
+        Slider(p, "Morse (eigenes): Halten für Befehle", "So lange gedrückt halten, dann laufen die Wortvorschläge und Befehle – sofort loslassen nimmt den ersten Vorschlag. Mitten in einem Buchstaben verwirft langes Halten stattdessen den Buchstaben.",
+            500, 8000, 50, () => _s.Keyboard.Morse.CommandHoldMs, v => _s.Keyboard.Morse.CommandHoldMs = (int)v, Ms);
+        Slider(p, "Morse: Wortpause", "Wer möchte: so lange nach einem Buchstaben nichts drücken, dann folgt von selbst ein Leerzeichen (wie die Wortpause beim Funken). Ganz links = aus (Vorgabe).",
             0, 10000, 250, () => _s.Keyboard.Morse.WordPauseMs, v => _s.Keyboard.Morse.WordPauseMs = (int)v, v => v < 1 ? "aus" : Ms(v));
         Check(p, "Morse: Autokorrektur", "Ein unbekanntes Wort wird am Wortende durch das wahrscheinlich gemeinte ersetzt – passend zu typischen Morsefehlern (ein Punkt zu viel, Pause zu lang). „Löschen“ direkt danach nimmt es zurück.",
             () => _s.Keyboard.Morse.AutoCorrect, v => _s.Keyboard.Morse.AutoCorrect = v);
-        Check(p, "Wortvorhersage", "Zeigt passende Wörter als blaue Zeile unter den Farben. Lernt die eigenen Wörter mit (nur lokal).",
+        Check(p, "Wortvorschläge", "Zeigt passende Wörter als blaue Zeile über den Farbzeilen. Lernt die eigenen Wörter mit (nur auf diesem Computer).",
             () => _s.Keyboard.WordPrediction, v => _s.Keyboard.WordPrediction = v);
         Slider(p, "Anzahl Vorschläge", null, 1, 6, 1, () => _s.Keyboard.MaxSuggestions, v => _s.Keyboard.MaxSuggestions = (int)v, v => $"{v:0}");
         Check(p, "Satzanfang automatisch groß", null, () => _s.Keyboard.AutoCapitalize, v => _s.Keyboard.AutoCapitalize = v);
@@ -300,11 +306,11 @@ internal sealed class SettingsWindow : Window
     {
         var p = Page("Menüs anpassen", "Reihenfolge ändern, Einträge herausnehmen oder neue aufnehmen – so wird Mouse Scan zum eigenen Werkzeug. "
             + "Mit dem Taster geht das auch: „Mehr …“ → „Einrichten“ → „Menüs“.");
-        MenuEditor(p, "Hauptauswahl", "Läuft, solange der Taster gehalten wird. Fest: „Klicken“ vorn (kurz tippen), „Mehr …“ am Ende. Was oft gebraucht wird, gehört nach vorn.",
+        MenuEditor(p, "Hauptauswahl", "Läuft, sobald der Taster gedrückt wird. Fest: „Klicken“ vorn (kurz tippen), „Mehr …“ am Ende. Was oft gebraucht wird, gehört nach vorn.",
             () => _s.Menus.Main, () => _s.Menus.More, MenuCatalog.Actions, MenuSettings.MaxMain);
         MenuEditor(p, "Mehr …", "Läuft von selbst – Platz für alles, was seltener gebraucht wird.",
             () => _s.Menus.More, () => _s.Menus.Main, MenuCatalog.Actions, MenuSettings.MaxMore);
-        MenuEditor(p, "Klick-Auswahl", "Läuft, wenn der Taster am Ziel gehalten wird (Klickart „nach dem Zielen“). Fest: „Linksklick“ vorn.",
+        MenuEditor(p, "Klick-Auswahl", "Läuft am Ziel, nach den beiden Linien (Klickart „nach dem Zielen“). Fest: „Linksklick“ vorn.",
             () => _s.Menus.Choice, null, MenuCatalog.Clicks, MenuSettings.MaxChoice);
         var reset = Btn("Menüs auf Standard zurücksetzen", () => { _s.Menus = new MenuSettings(); Refresh(); });
         reset.HorizontalAlignment = HorizontalAlignment.Left;
@@ -654,10 +660,10 @@ internal static class HelpText
                   "• Befehle: Leerzeichen · Löschen · Enter · Groß · Zahlen · Zeichen · Klicken · Mehr.";
         else if (s.Keyboard.Kind == KeyboardKind.Morse)
             write =
-                $"• Kurz drücken (unter {S(t.TapMaxMs)}) = Punkt ·, länger = Strich −. Der Baum zeigt, wohin Punkt und Strich führen.\n" +
-                $"• Nach {S(s.Keyboard.Morse.PauseMs)} Pause wird der Buchstabe geschrieben. Ein Code, den es nicht gibt, schreibt nichts.\n" +
-                (s.Keyboard.Morse.WordPauseMs > 0 ? $"• Nach {S(s.Keyboard.Morse.WordPauseMs)} Pause folgt von selbst ein Leerzeichen.\n" : "") +
-                $"• {S(s.Keyboard.Morse.CommandHoldMs)} halten: zuerst laufen die Wortvorschläge, dann Leerzeichen · Löschen · Enter · Groß · Zahlen · Zeichen · Klicken · Mehr. Loslassen nimmt – sofort loslassen nimmt den ersten Vorschlag.\n" +
+                $"• Kurz drücken (unter {S(s.Keyboard.Morse.Timings(t).Dash)}) = Punkt ·, länger = Strich −. Der Baum zeigt, wohin Punkt und Strich führen.\n" +
+                $"• Nach {S(s.Keyboard.Morse.Timings(t).Pause)} Pause wird der Buchstabe geschrieben. Ein Code, den es nicht gibt, schreibt nichts.\n" +
+                (s.Keyboard.Morse.WordPause(t) > 0 ? $"• Nach {S(s.Keyboard.Morse.WordPause(t))} Pause folgt von selbst ein Leerzeichen.\n" : "") +
+                $"• {S(s.Keyboard.Morse.Timings(t).Command)} halten: zuerst laufen die Wortvorschläge, dann Leerzeichen · Löschen · Enter · Groß · Zahlen · Zeichen · Klicken · Mehr. Loslassen nimmt – sofort loslassen nimmt den ersten Vorschlag. Mitten in einem Buchstaben verwirft langes Halten den Buchstaben.\n" +
                 "• Sechs Punkte (······) löschen das letzte Zeichen." +
                 (s.Keyboard.Morse.AutoCorrect ? " Unbekannte Wörter werden korrigiert; Löschen direkt danach nimmt die Korrektur zurück.\n" : "\n") +
                 "• Umlaute: ä ·−·−  ö −−−·  ü ··−−  ß ···−−··  ch −−−−. Ziffern und Satzzeichen nach dem internationalen Morsealphabet; weitere Zeichen über „Zeichen“.";
@@ -708,7 +714,7 @@ EINRICHTEN
 • Menüs: Reihenfolge ändern, Einträge herausnehmen, neue aus einer Auswahl mit Beschreibung aufnehmen.
 • Außerdem: Bedienung, Klickart (vorher oder nach dem Zielen), Start beim Anmelden, anderer Taster.
 
-FÜR BETREUUNGSPERSONEN
+FÜR ASSISTIERENDE
 • {DockWindow.PauseShortcut}: Pause ein/aus (endet automatisch nach {s.General.AutoResumeMinutes} min). {SettingsShortcut}: Einstellungen.
 • Symbol in der Menüleiste (oben rechts): Einstellungen, Einrichtung, Modus, Updates, Beenden.
 • Taster-Interface möglichst auf F13–F19 stellen – dann bleibt die normale Tastatur frei.

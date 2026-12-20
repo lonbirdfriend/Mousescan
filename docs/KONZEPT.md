@@ -70,7 +70,7 @@ Quellen: [OptiKey](https://github.com/OptiKey/OptiKey) ·
 7. **Die Leiste sagt, was zu tun ist.** Beim Linien-Scan steht groß da, was gerade passiert und was Drücken bewirkt.
 8. **Selbst einrichten können.** Die Einrichtung (Taster, Tempo je Bereich, Menüs, Bedienart) läuft komplett über
    den einen Taster.
-   Betreuende sind Nutzer zweiter Ordnung: Ein-Klick-Installation, Pause, die von selbst endet, Einstellungsfenster
+   Assistierende sind Nutzer zweiter Ordnung: Ein-Klick-Installation, Pause, die von selbst endet, Einstellungsfenster
    für die Feinheiten.
 
 ---
@@ -86,7 +86,7 @@ Halte-Gesten – das war im Test schwer zu durchschauen und wurde gestrichen.
 | **Nur Tippen** | Alles läuft von selbst, jedes Drücken nimmt, was leuchtet. Halten hat keine Bedeutung. | wer nicht kontrolliert halten oder loslassen kann |
 
 **Feld 0:** Das erste Feld der obersten Ebene leuchtet nur so lange, wie ein kurzes Tippen dauern darf
-(Einstellung „Kurz tippen“, Standard 0,5 s). Es gibt dadurch keine eigene Tipp-Erkennung – auch das Tippen folgt der
+(Einstellung „Kurz tippen“, Standard 0,6 s). Es gibt dadurch keine eigene Tipp-Erkennung – auch das Tippen folgt der
 einen Regel.
 
 **Ende einer Ebene:** Ein gehaltener Durchlauf läuft einmal; danach bleibt die Markierung auf dem Schlussfeld stehen
@@ -98,7 +98,12 @@ die Ebene neu, statt etwas auszuwählen.
 auf 10 s bzw. 25×); danach bleibt die Markierung auf dem Befehl stehen – einfach noch einmal drücken.
 
 **Filter für beide Bedienarten:** Entprellung · Mindestdruckdauer (mit echtem Zeitstempel) · Wiederholsperre gegen
-Nachzucken · Reaktionsausgleich (120 ms, nur für Menüfelder – die Linie bleibt stehen, wo sie ist). Der Zeitstempel stammt direkt aus dem Tastatur-/Maus-Hook.
+Nachzucken (beim Morsen höchstens 60 ms, sonst gingen schnelle Punkte verloren) · **Wackler beim Halten** (Standard
+60 ms: öffnet der Kontakt beim Halten kurz – Zittern, alter Taster –, ist das noch kein Loslassen) ·
+Reaktionsausgleich (Standard 30 ms – gleicht nur die Anzeige aus: **genommen wird, was beim Drücken zu sehen ist**; wer oft knapp zu spät drückt, kann ihn erhöhen; höchstens 40 % eines Schritts, nur für Menüfelder – die Linie bleibt dort stehen, wo sie beim Drücken zu sehen war).
+Der Zeitstempel stammt direkt aus dem Tastatur-/Maus-Hook. Steckt ein Druck noch im Filter, laufen Abläufe mit
+Zeitgrenze (Pause bis zum Buchstaben, Ende einer Liste, Ende der Linie) nur bis zu seinem Beginn weiter – ein Druck
+kurz vor der Grenze zählt also noch.
 
 **Listen laufen von selbst:** Alles unter „Mehr …“ – auch die Listen der Fenster und Programme – läuft ohne Halten.
 Wird ein solches Feld mit gedrücktem Taster gewählt, wartet die Liste, bis der Taster losgelassen ist. Lange Listen
@@ -164,13 +169,13 @@ Die Linien liegen **über allem** – auch über der eigenen Leiste und der Task
 zu sehen, und der Moment zum Drücken lässt sich besser abpassen.
 
 **Ziel-Magnet:** Während die Linien laufen, liest Mouse Scan im Hintergrund per UI Automation die Knöpfe, Links und
-Eingabefelder des aktiven Fensters. Liegt eines davon höchstens 16 px neben dem Fadenkreuz, wird es grün eingerahmt
+Eingabefelder des aktiven Fensters. Liegt eines davon höchstens 28 px neben dem Fadenkreuz, wird es grün eingerahmt
 und beim Drücken sicher getroffen. Große Flächen (ganze Seiten, Listen) ziehen nicht an. Meldet ein Programm nichts,
 wird einfach der gewählte Punkt geklickt – der Magnet ist eine Hilfe, keine Voraussetzung.
 
 **Menü (Taster halten, loslassen nimmt), Standard:** Klicken · Scrollen · Schreiben · Seite zurück · Doppelklick ·
 Rechtsklick · Mehr … – **Mehr (läuft von selbst, Drücken nimmt):** Ziehen · Fenster wechseln · Programme · Esc ·
-Fenster schließen · Ausblenden · Einrichten.
+Fenster schließen · Ausblenden · Töne an/aus (Töne sind anfangs aus) · Einrichten.
 
 **Eigene Menüs:** Hauptauswahl, „Mehr …“ und Klick-Auswahl stehen als Listen in den Einstellungen. Jede Person kann
 die Reihenfolge ändern, Einträge herausnehmen und neue aus einem Katalog aufnehmen (`MenuCatalog`: jeder Eintrag mit
@@ -268,11 +273,20 @@ Kein Scan beim Schreiben – der Taster selbst gibt den Code ein:
 
 - **kurz** (unter „kurz tippen“) = Punkt ·, **länger** = Strich −; schon beim Halten zeigt die Leiste, was es wird
 - **Pause** (Standard 1,2 s) schreibt den Buchstaben; ein Code, den es nicht gibt, wird verworfen (Ton „Abbruch“)
-- **lange halten** (Standard 1,6 s): ein angefangener Buchstabe wird geschrieben, dann laufen **zuerst die drei
-  Wortvorschläge**, danach die Befehle (Leerzeichen · Löschen · Enter · Groß · Zahlen · Zeichen · Klicken · Mehr) –
-  Loslassen nimmt. Sofort loslassen nimmt also den ersten Vorschlag; rechts in der Leiste stehen sie nummeriert ①②③
-- **Wortpause** (Standard 3,5 s, abschaltbar): bleibt der Taster nach einem Buchstaben so lange ruhig, folgt von selbst
-  ein Leerzeichen – wie die längere Pause zwischen Wörtern beim Funken
+- **lange halten** (Standard 1,6 s) ohne angefangenen Buchstaben: es laufen **zuerst die drei Wortvorschläge**,
+  danach die Befehle (Leerzeichen · Löschen · Enter · Groß · Zahlen · Zeichen · Klicken · Mehr) – Loslassen nimmt.
+  Sofort loslassen nimmt also den ersten Vorschlag; rechts in der Leiste stehen sie nummeriert ①②③
+- **sehr lange halten mitten in einem Buchstaben** verwirft ihn („verworfen – neu anfangen“) – die schnellste
+  Korrektur, ohne Befehlsliste. Die Grenze liegt bei mindestens dem Vierfachen der Strich-Grenze (Standard 2,4 s),
+  damit ein absichtlich langer Strich nichts verwirft. Die Leiste kündigt es beim Halten an („weiter halten:
+  Buchstaben verwerfen“)
+- **Morse-Tempo** (Voreinstellungen): gemütlich · normal · zügig · schnell · sehr schnell · eigenes. „normal“ nimmt
+  „kurz tippen“ als Grenze Punkt/Strich; die schnellen Stufen haben eigene, kurze Zeiten (sehr schnell: Strich ab
+  170 ms, Pause 350 ms, Halten 800 ms). Unter „eigenes“ gelten Grenze, Pause und Halten einzeln. Ein Punkt bleibt
+  immer möglich: Die Grenze liegt mindestens 100 ms über der Mindestdruckdauer
+- **Wortpause** (Standard aus): wer möchte, lässt nach einem Buchstaben und einer längeren Ruhe von selbst ein
+  Leerzeichen folgen – wie die Pause zwischen Wörtern beim Funken. Bewusst aus, weil ein Nachdenken mitten im Wort
+  sonst ungewollt ein Leerzeichen setzt
 - **Irrung:** sechs oder mehr Punkte (······) löschen das letzte Zeichen – wie beim Funken
 - **Autokorrektur** (abschaltbar): Am Wortende (Leerzeichen, Satzzeichen, Enter) wird ein unbekanntes Wort durch das
   wahrscheinlich gemeinte ersetzt. Gemessen wird im Morsecode, nicht in Buchstaben: ein zerfallenes „a“ (·− → e t),
@@ -348,7 +362,7 @@ Farben weiter.
 - **Admin-Fenster:** Windows lässt Apps ohne Sonderrechte solche Fenster nicht bedienen (UIPI). Mouse Scan erkennt das,
   warnt in der Leiste und holt nach 10 s das vorherige Fenster zurück – niemand bleibt ausgesperrt.
   Gamepad-Taster (XInput) funktionieren auch dann.
-- **Betreuungs-Kürzel** nur mit der *linken* Alt-Taste (AltGr+E = „€“ löst nichts aus).
+- **Kürzel für Assistierende** nur mit der *linken* Alt-Taste (AltGr+E = „€“ löst nichts aus).
 - **Pause** endet automatisch; offene Einstellungen schließen sich nach 10 min ohne Eingabe.
 - Eingangsfilter wertet gebündelt ankommende Flanken korrekt (kein verlorener Druck, wenn die Oberfläche kurz hängt).
 - Nach Abbruch der Einstellungen gilt wieder der gespeicherte Taster; in offenen Dialogen löst der Taster keine Knöpfe aus.
@@ -371,7 +385,11 @@ Farben weiter.
   ① Willkommen – Taster zweimal drücken (das zweite Drücken bestätigt – ein Zufallstreffer wird so nicht zum Taster).
   ② Die eine Regel (Markierung läuft, Drücken nimmt – „Verstanden“ ist schon die erste Übung). ③ Grundtempo.
   ④ Bedienart. ⑤ Klicken mit den zwei Linien – Klickart *nach dem Zielen* oder *vorher*. ⑥ Scrollen, Fenster,
-  Programme. ⑦ Schreiben – Wortampel, QWERTZ oder Morse (das Bild zeigt die gerade markierte Tastatur).
+  Programme. ⑦ Schreiben – Wortampel, QWERTZ oder Morse: das Bild ist die **echte Tastatur-Leiste** mit den eben
+  gewählten Einstellungen, ein Pilot (`TypingPilot`) bedient sie wie ein Mensch und schreibt „hallo“ (er drückt und
+  lässt los, sobald das Richtige leuchtet). Unter **Ausprobieren** (`KeyboardPractice`) bedient der eigene Taster die
+  Tastatur: „hallo“ nacheinander mit Wortampel, QWERTZ und Morse – geschrieben wird nur in die Vorschau. Nach „hallo“
+  geht es von selbst weiter, 20 s ohne Druck überspringen eine Tastatur; für Assistierende gibt es zwei Knöpfe.
   ⑧ Wortvorschläge an/aus. ⑨ Ausblenden und Hilfe. ⑩ Start mit Windows. Wenige Felder stehen als Kacheln
   nebeneinander, die Empfehlung vorn und mit „✓ eingestellt“ markiert; Punkte oben zeigen den Fortschritt, „Zurück“
   geht jederzeit. Die Auswahl läuft bewusst langsam von selbst (mindestens 2 s je Feld), Drücken nimmt, was leuchtet;
@@ -392,7 +410,7 @@ Farben weiter.
 - **Auto-Update:** Installierte Versionen suchen kurz nach dem Start und danach alle sechs Stunden, laden im
   Hintergrund (meist nur ein kleines Delta) und installieren **beim nächsten Programmstart** – also in der Regel beim
   nächsten Einschalten des PCs, nie mitten in der Bedienung. Wird Mouse Scan über das Menü beendet, installiert es
-  das Update still und bleibt beendet. Betreuende können es über das Symbol im Infobereich sofort einspielen.
+  das Update still und bleibt beendet. Assistierende können es über das Symbol im Infobereich sofort einspielen.
   Signale (`--signal …`) und ein zweiter Programmstart lösen bewusst keine Installation aus – sonst würde ein über
   die Schnittstelle angebundener Taster das laufende Mouse Scan beenden.
 - **Update-Quelle:** das GitHub-Repository des Builds; alternativ ein Ordner/Netzlaufwerk oder eine Web-Adresse mit
@@ -424,9 +442,9 @@ Einstellungen liegen unter `~/Library/Application Support/MouseScan`. Kürzel au
 | Thema | Stand | Nächster Schritt |
 |---|---|---|
 | Startmenü, Suche, Admin-Fenster (UAC) liegen über/außerhalb normaler Apps | eigene Programm-/Fensterlisten als Ersatz | signierte Installation nach *Program Files* mit `uiAccess=true` (Code-Signatur nötig) |
-| Sperrbildschirm, Strg+Alt+Entf | für keine App bedienbar | Windows-Anmeldung per Hello/Autologin mit Betreuenden abwägen |
+| Sperrbildschirm, Strg+Alt+Entf | für keine App bedienbar | Windows-Anmeldung per Hello/Autologin mit Assistierenden abwägen |
 | Mehrere Monitore | nur Hauptbildschirm | Linien-Scan je Monitor |
-| Dicht gepackte Links (Listen, Menüs) | Ziel-Magnet nimmt das nächstgelegene Ziel im Umkreis von 16 px | optionale Lupe für die zweite Linie |
+| Dicht gepackte Links (Listen, Menüs) | Ziel-Magnet nimmt das nächstgelegene Ziel im Umkreis von 28 px | optionale Lupe für die zweite Linie |
 | Timing-Einstellung | Grundtempo (Presets) + **Tempo je Bereich** mit laufender Vorschau | aus dem Gebrauch lernen (häufiges Danebengreifen → langsamer anbieten) |
 | Ein Druck mehr je Klick (Klickart „nach dem Zielen“) | umstellbar auf „vorher“ | aus dem Gebrauch lernen: wer fast nur links klickt, bekommt „vorher“ angeboten |
 | Eigene Menüeinträge | Auswahl aus festem Katalog | frei belegbare Tastenkombinationen und Programme |

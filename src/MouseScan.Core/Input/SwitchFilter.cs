@@ -21,8 +21,33 @@ public sealed class SwitchFilter
     private bool _ignoringPress;
 
     public int DebounceMs { get; set; }
+    /// <summary>Loslassen zählt erst, wenn der Kontakt so lange offen bleibt – ein kurzer Wackler beim Halten ist kein Loslassen.</summary>
+    public int ReleaseDebounceMs { get; set; }
     public int MinPressMs { get; set; }
     public int IgnoreRepeatMs { get; set; }
+
+    /// <summary>Beim Morsen folgen Drücke schnell aufeinander: Die Wiederholsperre bleibt dort kurz (höchstens so lange).</summary>
+    public const int MorseIgnoreRepeatMs = 60;
+
+    /// <summary>Die Filterzeiten aus den Einstellungen übernehmen.</summary>
+    /// <param name="morse">Gerade wird gemorst – die Wiederholsperre darf schnelle Punkte nicht schlucken.</param>
+    public void Configure(Settings.TimingSettings t, bool morse = false)
+    {
+        DebounceMs = t.DebounceMs;
+        ReleaseDebounceMs = t.ReleaseDebounceMs;
+        MinPressMs = t.MinPressMs;
+        IgnoreRepeatMs = morse ? Math.Min(t.IgnoreRepeatMs, MorseIgnoreRepeatMs) : t.IgnoreRepeatMs;
+    }
+
+    /// <summary>
+    /// Ein Wechsel, der noch im Filter steckt (gleich gemeldet wird): sein echter Zeitpunkt – sonst null.
+    /// Abläufe mit Zeitgrenze (Pause bis zum Buchstaben, Ende einer Liste) dürfen bis dahin nicht weiterlaufen,
+    /// sonst ginge ein Druck kurz vor der Grenze verloren.
+    /// </summary>
+    public TimeSpan? PendingSince => _raw != _reported && !(_raw && _ignoringPress) ? _rawSince : null;
+
+    /// <summary>Die Zeit für die Abläufe: jetzt – oder der Beginn eines Wechsels, der noch im Filter steckt.</summary>
+    public TimeSpan ClockFor(TimeSpan now) => PendingSince is { } p && p < now ? p : now;
 
     public bool IsDown => _reported;
     public bool RawIsDown => _raw;
@@ -47,7 +72,7 @@ public sealed class SwitchFilter
     {
         if (_raw == _reported) return;
         if (_raw && _ignoringPress) return;
-        int needMs = _raw ? Math.Max(DebounceMs, MinPressMs) : DebounceMs;
+        int needMs = _raw ? Math.Max(DebounceMs, MinPressMs) : Math.Max(DebounceMs, ReleaseDebounceMs);
         if ((now - _rawSince).TotalMilliseconds >= needMs)
         {
             _reported = _raw;

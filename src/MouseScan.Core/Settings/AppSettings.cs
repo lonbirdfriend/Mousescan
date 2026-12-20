@@ -12,7 +12,7 @@ namespace MouseScan.Core.Settings;
 public sealed class AppSettings
 {
     /// <summary>2 = vereinfachtes Bedienkonzept (zwei Bedienarten, Linien-Scan als Hauptweg).</summary>
-    public const int CurrentSchema = 2;
+    public const int CurrentSchema = 3;
     public int SchemaVersion { get; set; } = CurrentSchema;
     public SwitchSettings Switch { get; set; } = new();
     public TimingSettings Timing { get; set; } = new();
@@ -77,19 +77,41 @@ public sealed class AppSettings
         Switch ??= new(); Timing ??= new(); Keyboard ??= new(); Mouse ??= new();
         Tempo ??= new(); Menus ??= new();
         Feedback ??= new(); General ??= new(); Update ??= new();
-        if (SchemaVersion < CurrentSchema)
+        if (SchemaVersion < 2)
         {
             // Ältere Datei: Bedienart und Durchläufe auf die neuen Vorgaben – Taster und Tempo bleiben.
             var d = new TimingSettings();
             Timing.Style = d.Style;
             Timing.Loops = d.Loops;
             Timing.TapMaxMs = Math.Max(Timing.TapMaxMs, d.TapMaxMs);
-            SchemaVersion = CurrentSchema;
         }
+        if (SchemaVersion < 3)
+        {
+            // Neue Vorgaben: Töne erst auf Wunsch, kein Leerzeichen von selbst beim Morsen.
+            Feedback.Sounds = false;
+            Keyboard.Morse ??= new();
+            if (Keyboard.Morse.WordPauseMs == 3500) Keyboard.Morse.WordPauseMs = 0;
+            Mouse ??= new();
+            if (Mouse.MagnetRadiusPx == 16) Mouse.MagnetRadiusPx = 28;
+            // Alter Reaktionsausgleich (120 ms): Ein Druck kurz nach dem Weiterspringen nahm noch das vorige Feld –
+            // obwohl schon das nächste leuchtete. Jetzt gilt: genommen wird, was zu sehen ist.
+            if (Timing.ReactionGraceMs == 120) Timing.ReactionGraceMs = TimingSettings.DisplayLagMs;   // alte Vorgabe: kleine Symbole wurden oft knapp verfehlt   // alte Vorgabe – eine eigene Wahl bleibt
+            // Wer die Morse-Zeiten schon angepasst hat, behält sie (Tempo „eigenes“).
+            if (Keyboard.Morse.PauseMs != 1200 || Keyboard.Morse.CommandHoldMs != 1600) Keyboard.Morse.Tempo = MorseTempo.Eigen;
+            // Den neuen Schalter „Töne an/aus“ unter „Mehr …“ anbieten (vor „Einrichten“), wenn noch Platz ist.
+            if (Menus is { More: { } more, Main: var main } && !more.Contains(MenuCatalog.Sounds)
+                && main?.Contains(MenuCatalog.Sounds) != true && more.Count < MenuSettings.MaxMore)
+            {
+                int at = more.IndexOf(MenuCatalog.Setup);
+                more.Insert(at < 0 ? more.Count : at, MenuCatalog.Sounds);
+            }
+        }
+        SchemaVersion = CurrentSchema;
         Timing.StepMs = Math.Clamp(Timing.StepMs, 250, 10000);
         Timing.TapMaxMs = Math.Clamp(Timing.TapMaxMs, 150, 3000);
         Timing.Loops = Math.Clamp(Timing.Loops, 1, 10);
         Timing.DebounceMs = Math.Clamp(Timing.DebounceMs, 0, 500);
+        Timing.ReleaseDebounceMs = Math.Clamp(Timing.ReleaseDebounceMs, 0, 300);
         // Der Mindestdruck muss kürzer bleiben als ein „kurzes Tippen“, sonst wäre Feld 0 nicht erreichbar.
         int pressLimit = Timing.Style == InteractionStyle.Wortampel ? Timing.TapMaxMs - 50 : 1200;
         Timing.MinPressMs = Math.Clamp(Timing.MinPressMs, 0, pressLimit);
@@ -112,9 +134,12 @@ public sealed class AppSettings
         if (Keyboard.LayoutId is "wortampel-haeufigkeit" or "qwertz" or null or "") Keyboard.LayoutId = "wortampel-abc";
         if (!Enum.IsDefined(Keyboard.Kind)) Keyboard.Kind = KeyboardKind.Wortampel;
         Keyboard.Morse ??= new();
-        Keyboard.Morse.PauseMs = Math.Clamp(Keyboard.Morse.PauseMs, 400, 5000);
+        if (!Enum.IsDefined(Keyboard.Morse.Tempo)) Keyboard.Morse.Tempo = MorseTempo.Normal;
+        if (Keyboard.Morse.DashMs > 0) Keyboard.Morse.DashMs = Math.Clamp(Keyboard.Morse.DashMs, 120, 1500);
+        Keyboard.Morse.PauseMs = Math.Clamp(Keyboard.Morse.PauseMs, 300, 5000);
         // Erst muss ein Strich möglich sein, dann kommen die Befehle – mit deutlichem Abstand.
-        Keyboard.Morse.CommandHoldMs = Math.Clamp(Keyboard.Morse.CommandHoldMs, Timing.TapMaxMs + 500, 8000);
+        int dashLimit = Keyboard.Morse.DashMs > 0 ? Keyboard.Morse.DashMs : Timing.TapMaxMs;
+        Keyboard.Morse.CommandHoldMs = Math.Clamp(Keyboard.Morse.CommandHoldMs, dashLimit + 400, 8000);
         if (Keyboard.Morse.WordPauseMs > 0)
             Keyboard.Morse.WordPauseMs = Math.Clamp(Keyboard.Morse.WordPauseMs, Keyboard.Morse.PauseMs + 800, 15000);
         Keyboard.MaxSuggestions = Math.Clamp(Keyboard.MaxSuggestions, 1, 6);
@@ -161,11 +186,13 @@ public sealed class TimingSettings
     public int FirstItemExtraMs { get; set; } = 400;
     /// <summary>„Kurz tippen“: So lange bleibt nach dem Drücken das erste Feld (Feld 0) markiert. Wer in dieser Zeit
     /// wieder loslässt, wählt es – Klicken im Klick-Modus, Befehle beim Schreiben.</summary>
-    public int TapMaxMs { get; set; } = 500;
+    public int TapMaxMs { get; set; } = 600;
     /// <summary>Linien-Scan: so lange bei stehender Linie halten bricht ab (statt zu klicken).</summary>
     public int CancelHoldMs { get; set; } = 4000;
     /// <summary>Prellunterdrückung: Signalwechsel müssen so lange stabil sein.</summary>
     public int DebounceMs { get; set; } = 25;
+    /// <summary>Loslassen zählt erst nach so langer Öffnung des Kontakts – ein Wackler beim Halten (Tremor, alter Taster) ist kein Loslassen.</summary>
+    public int ReleaseDebounceMs { get; set; } = 60;
     /// <summary>Mindestdruckdauer: kürzere Berührungen werden ignoriert (Tremor, Spastik).</summary>
     public int MinPressMs { get; set; } = 0;
     /// <summary>Wiederholsperre: erneutes Drücken kurz nach dem Loslassen wird ignoriert (Nachzucken).</summary>
@@ -173,7 +200,13 @@ public sealed class TimingSettings
     /// <summary>Wie oft eine von selbst laufende Ebene durchläuft, bevor sie sich ohne Auswahl schließt.</summary>
     public int Loops { get; set; } = 2;
     /// <summary>Reaktionsausgleich: Auswahl kurz nach einem Weiterschalten zählt noch für das vorige Feld.</summary>
-    public int ReactionGraceMs { get; set; } = 120;
+    public int ReactionGraceMs { get; set; } = DisplayLagMs;
+
+    /// <summary>
+    /// So lange braucht ein Wechsel der Markierung ungefähr, bis er auf dem Bildschirm zu sehen ist (Takt, Bild, Monitor).
+    /// Der Standard-Reaktionsausgleich gleicht nur das aus: Genommen wird, was beim Drücken zu sehen war.
+    /// </summary>
+    public const int DisplayLagMs = 30;
     public int RepeatDelayMs { get; set; } = 700;
     public int RepeatIntervalMs { get; set; } = 350;
     /// <summary>
@@ -226,14 +259,57 @@ public sealed class KeyboardSettings
 /// Morse-Tastatur. Ob ein Druck Punkt oder Strich ist, entscheidet dieselbe Grenze wie überall
 /// (<see cref="TimingSettings.TapMaxMs"/>: kürzer = kurz getippt = Punkt).
 /// </summary>
+/// <summary>Tempo der Morse-Tastatur. „Normal“ nimmt für kurz/lang die allgemeine Grenze „kurz tippen“.</summary>
+public enum MorseTempo { Gemuetlich, Normal, Zuegig, Schnell, SehrSchnell, Eigen }
+
 public sealed class MorseSettings
 {
+    /// <summary>Tempo-Vorgabe; nur bei <see cref="MorseTempo.Eigen"/> gelten die einzelnen Zeiten unten.</summary>
+    public MorseTempo Tempo { get; set; } = MorseTempo.Normal;
+    /// <summary>Eigene Grenze zwischen Punkt und Strich (nur bei Tempo „eigenes“; 0 = wie „kurz tippen“).</summary>
+    public int DashMs { get; set; } = 0;
+
+    /// <summary>Die wirksamen Zeiten: Grenze Punkt/Strich, Pause bis zum Buchstaben, Halten bis zu den Befehlen.</summary>
+    /// Ein Punkt muss immer möglich bleiben: Die Grenze liegt deutlich über der kürzesten Druckzeit, die der Taster-Filter
+    /// durchlässt (Mindest-Druckdauer + 100 ms, Entprellen + 50 ms) – und die Befehle mindestens 400 ms hinter dem Strich.
+    public (int Dash, int Pause, int Command) Timings(TimingSettings t)
+    {
+        var (dash, pause, command) = Tempo switch
+        {
+            MorseTempo.Gemuetlich => (Math.Max(t.TapMaxMs, 650), 1800, Math.Max(t.TapMaxMs, 650) + 1500),
+            MorseTempo.Zuegig => (320, 750, 1200),
+            MorseTempo.Schnell => (230, 500, 950),
+            MorseTempo.SehrSchnell => (170, 350, 800),
+            MorseTempo.Eigen => (DashMs > 0 ? DashMs : t.TapMaxMs, PauseMs, CommandHoldMs),
+            _ => (t.TapMaxMs, 1200, Math.Max(1600, t.TapMaxMs + 500)),
+        };
+        int minDash = Math.Max(t.MinPressMs > 0 ? t.MinPressMs + 100 : 0, t.DebounceMs + 50);
+        if (dash < minDash) { command += minDash - dash; dash = minDash; }
+        return (dash, pause, command);   // „eigenes“: Normalize hält die Befehle mindestens 400 ms hinter dem Strich
+    }
+
+    /// <summary>Die wirksame Wortpause (0 = aus): immer deutlich länger als die Pause bis zum Buchstaben.</summary>
+    public int WordPause(TimingSettings t) => WordPauseMs <= 0 ? 0 : Math.Max(WordPauseMs, Timings(t).Pause + 800);
+
+    public static readonly (MorseTempo Value, string Text)[] TempoNames =
+    {
+        (MorseTempo.Gemuetlich, "gemütlich – ab 0,65 s gedrückt = Strich, Buchstabe nach 1,8 s Pause"),
+        (MorseTempo.Normal, "normal – ab der Zeit „kurz tippen“ gedrückt = Strich, Buchstabe nach 1,2 s Pause"),
+        (MorseTempo.Zuegig, "zügig – ab 0,32 s gedrückt = Strich, Buchstabe nach 0,75 s Pause"),
+        (MorseTempo.Schnell, "schnell – ab 0,23 s gedrückt = Strich, Buchstabe nach 0,5 s Pause"),
+        (MorseTempo.SehrSchnell, "sehr schnell – ab 0,17 s gedrückt = Strich, Buchstabe nach 0,35 s Pause"),
+        (MorseTempo.Eigen, "eigenes – die Zeiten unten einzeln einstellen"),
+    };
+
     /// <summary>So lange Pause nach dem letzten Zeichen, dann wird der Buchstabe geschrieben.</summary>
     public int PauseMs { get; set; } = 1200;
     /// <summary>So lange gedrückt halten, dann laufen die Befehle (Leerzeichen, Löschen …).</summary>
     public int CommandHoldMs { get; set; } = 1600;
-    /// <summary>Wortpause: so lange nach dem letzten Zeichen, dann folgt von selbst ein Leerzeichen. 0 = aus.</summary>
-    public int WordPauseMs { get; set; } = 3500;
+    /// <summary>
+    /// Wortpause: so lange nach dem letzten Zeichen, dann folgt von selbst ein Leerzeichen. 0 = aus (Vorgabe –
+    /// wer nachdenkt, soll kein Leerzeichen bekommen; Leerzeichen gibt es über die Befehle oder ein Wort).
+    /// </summary>
+    public int WordPauseMs { get; set; } = 0;
     /// <summary>Unbekannte Wörter am Wortende durch das wahrscheinlich gemeinte ersetzen („Löschen“ nimmt es zurück).</summary>
     public bool AutoCorrect { get; set; } = true;
 }
@@ -248,7 +324,7 @@ public sealed class MouseSettings
     /// <summary>Ziel-Magnet: Knöpfe, Links und Felder knapp neben dem gewählten Punkt werden sicher getroffen.</summary>
     public bool TargetMagnet { get; set; } = true;
     /// <summary>Umkreis des Ziel-Magneten in Pixeln.</summary>
-    public int MagnetRadiusPx { get; set; } = 16;
+    public int MagnetRadiusPx { get; set; } = 28;
     /// <summary>Scroll-Modus: So weit bewegt ein Schritt die Seite (Rasten des Mausrads, 4 ≈ eine halbe Bildschirmseite).</summary>
     public int ScrollNotches { get; set; } = 4;
     /// <summary>
@@ -324,7 +400,8 @@ public sealed class MenuSettings
 
 public sealed class FeedbackSettings
 {
-    public bool Sounds { get; set; } = true;
+    /// <summary>Töne beim Weiterschalten und Auswählen – aus, bis man sie einschaltet (Einstellungen oder Menü).</summary>
+    public bool Sounds { get; set; } = false;
     public bool Speech { get; set; } = false;
     public bool ShowHints { get; set; } = true;
 }

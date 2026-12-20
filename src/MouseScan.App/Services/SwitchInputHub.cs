@@ -49,7 +49,7 @@ internal sealed class SwitchInputHub : IDisposable
         _mouseProc = MouseProc;
     }
 
-    /// <summary>Pausiert: Taster wird nicht unterdrückt (Betreuungsperson kann normal tippen).</summary>
+    /// <summary>Pausiert: Taster wird nicht unterdrückt (Assistierende können normal tippen).</summary>
     public volatile bool Paused;
     public bool RawDown { get; private set; }
     public DateTime LastHookInstall { get; private set; }
@@ -167,8 +167,12 @@ internal sealed class SwitchInputHub : IDisposable
     /// <summary>Vom Hook-Thread an den UI-Thread: neuer Tastenzustand mit Ereigniszeit.</summary>
     private void PostKey(bool down, uint eventTime)
     {
+        // Der Hook läuft sofort beim Ereignis – seine eigene Uhr ist genauer als die Ereigniszeit (die nur in
+        // ~16-ms-Schritten zählt und einen Druck sonst zu früh datiert). Nur wenn das System spürbar hängt,
+        // wird auf die Ereigniszeit zurückgerechnet.
         uint age = unchecked((uint)Environment.TickCount - eventTime);
-        var at = _clock() - TimeSpan.FromMilliseconds(Math.Min(age, 500));
+        var at = _clock();
+        if (age > 40) at -= TimeSpan.FromMilliseconds(Math.Min(age, 500));
         _dispatcher.BeginInvoke(() => { _keyDown = down; Publish(at); }, DispatcherPriority.Send);
     }
 
@@ -229,7 +233,7 @@ internal sealed class SwitchInputHub : IDisposable
                 int vk = (int)k.vkCode;
                 bool injected = (k.flags & Native.LLKHF_INJECTED) != 0;
 
-                // Betreuungs-Kürzel: Strg + LINKE Alt-Taste + P/E. AltGr (= rechte Alt + Strg) zählt nicht,
+                // Kürzel für Assistierende: Strg + LINKE Alt-Taste + P/E. AltGr (= rechte Alt + Strg) zählt nicht,
                 // sonst würde AltGr+E („€“) die Einstellungen öffnen.
                 if (down && (Native.GetAsyncKeyState(0x11) & 0x8000) != 0 && (Native.GetAsyncKeyState(0xA4) & 0x8000) != 0
                     && (Native.GetAsyncKeyState(0xA5) & 0x8000) == 0)
@@ -293,7 +297,7 @@ internal sealed class SwitchInputHub : IDisposable
                 if (ev is { } e)
                 {
                     bool injected = (m.flags & Native.LLMHF_INJECTED) != 0;
-                    // Linke Maustaste wird nicht eingelernt – sonst wäre die Maus für Betreuende blockiert.
+                    // Linke Maustaste wird nicht eingelernt – sonst wäre die Maus für Assistierende blockiert.
                     if (_learn != null && e.down && e.btn != MouseButtonKind.Left && !injected)
                     {
                         _learnSuppressMouseUp = (int)e.btn;

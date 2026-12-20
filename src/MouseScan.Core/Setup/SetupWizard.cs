@@ -11,8 +11,8 @@ public static class SpeedPresets
     public sealed record Preset(string Id, string Name, int StepMs, int FirstExtraMs, int TapMaxMs, double SweepSeconds);
 
     public static readonly Preset Slow = new("slow", "Langsam", 1600, 600, 700, 11);
-    public static readonly Preset Medium = new("medium", "Mittel", 1000, 400, 500, 7);
-    public static readonly Preset Fast = new("fast", "Schnell", 650, 250, 350, 4.5);
+    public static readonly Preset Medium = new("medium", "Mittel", 1000, 400, 600, 7);
+    public static readonly Preset Fast = new("fast", "Schnell", 650, 250, 450, 4.5);
     public static readonly IReadOnlyList<Preset> All = new[] { Slow, Medium, Fast };
 
     public static void Apply(AppSettings s, Preset p)
@@ -173,6 +173,8 @@ public sealed class SetupWizard
     private (SwitchSourceKind Kind, int Code)? _candidate;
     private TimeSpan _scanStart;
     private TimeSpan _enteredAt;
+    /// <summary>Nach dem Ausprobieren zählt der Taster kurz nicht – wer noch übt, landet nicht gleich auf der nächsten Seite.</summary>
+    private TimeSpan _quietUntil = TimeSpan.MinValue;
     private TimeSpan _lastPress = TimeSpan.MinValue;
     private int _page;
     private int _startIndex;
@@ -195,6 +197,9 @@ public sealed class SetupWizard
     public SetupStep Step { get; private set; }
     public SetupResult Result { get; private set; } = SetupResult.Open;
     public IReadOnlyList<SetupOption> Options => _options;
+
+    /// <summary>„Selbst ausprobieren“ läuft (Schreiben): der Taster bedient dann die Tastatur in der Vorschau.</summary>
+    public KeyboardPractice? Practice { get; private set; }
     /// <summary>Das gerade markierte Feld (−1: keines, z. B. beim Einlernen).</summary>
     public int Highlight { get; private set; } = -1;
 
@@ -276,14 +281,16 @@ public sealed class SetupWizard
             ? "Mit Mouse Scan bedienen Sie den ganzen Computer mit einem einzigen Taster: klicken, scrollen, schreiben. " +
               "Zuerst lernt Mouse Scan Ihren Taster kennen – bitte jetzt drücken. " + SwitchKinds + " ist möglich."
             : SwitchKinds + " ist möglich. Ab dann läuft alles über diesen einen Taster.",
-        SetupStep.TourRule => "Eine Markierung läuft über die Felder. Drücken Sie, wenn das Richtige leuchtet – mehr ist es nicht. " +
-                              "Der blaue Balken zeigt, wann die Markierung weiterspringt. Genau so geht es auch hier weiter:",
+        SetupStep.TourRule => "Eine Markierung läuft über die Felder. Drücken Sie, wenn das Richtige leuchtet. " +
+                              "Der blaue Balken zeigt, wann sie weiterspringt. Genau so geht es auch hier weiter:",
         SetupStep.TourClick => "Eine Linie läuft nach rechts – drücken hält sie an. Dann läuft eine Linie nach unten – drücken, und das Ziel steht. " +
                                "Knöpfe und Links daneben werden grün umrahmt und sicher getroffen. Wann soll die Klickart gewählt werden?",
         SetupStep.TourScroll => "Im Menü steht „Scrollen“: Jeder kurze Druck blättert ein Stück weiter – zum Lesen einfach weitertippen. " +
                                 "Fenster wechseln, Programme starten und „Zurück“ im Internet stehen ebenfalls im Menü.",
-        SetupStep.TourWrite => "Nach einem Klick in ein Textfeld öffnet sich die Tastatur von selbst. Alle drei haben Wortvorschläge " +
-                               "und lassen sich jederzeit wechseln.",
+        SetupStep.TourWrite => Practice != null
+            ? "Jetzt Sie: Ihr Taster bedient die Tastatur oben. Schreiben Sie „hallo“ – danach kommt die nächste. Am Ende wählen Sie eine aus."
+            : "Nach einem Klick in ein Textfeld öffnet sich die Tastatur von selbst. Oben schreibt die markierte Tastatur „hallo“ vor. " +
+              "Mit „Ausprobieren“ schreiben Sie selbst – mit allen drei.",
         SetupStep.TourWords => "Mouse Scan ergänzt angefangene Wörter und schlägt das nächste Wort vor – ein Druck schreibt das ganze Wort. " +
                                "Es lernt mit, was Sie oft schreiben. Das bleibt auf diesem Computer.",
         SetupStep.TourHide => Settings.Timing.HideHoldMs > 0
@@ -308,7 +315,12 @@ public sealed class SetupWizard
         SetupStep.Extras => "Drücken schaltet um.",
         SetupStep.KeyboardKind => "Alle drei lassen sich jederzeit wechseln.",
         _ => $"Taster: {Settings.Switch.DisplayName}  ·  Tempo: {Seconds(Settings.Timing.StepMs)} je Feld  ·  " +
-             (Settings.Timing.Style == InteractionStyle.Wortampel ? "Halten & Loslassen" : "Nur Tippen"),
+             (Settings.Timing.Style == InteractionStyle.Wortampel ? "Halten & Loslassen" : "Nur Tippen") +
+             (Step == SetupStep.Done && _guided
+                 ? Settings.Timing.Style == InteractionStyle.Wortampel
+                     ? "\nDanach erscheint unten die Leiste – kurz tippen startet das Klicken, halten öffnet das Menü."
+                     : "\nDanach erscheint unten die Leiste – drücken startet."
+                 : ""),
     };
 
     /// <summary>Die Einführung aus der Übersicht heraus: läuft bis „Fertig“ wie beim ersten Start (ohne Taster einlernen).</summary>
@@ -339,9 +351,9 @@ public sealed class SetupWizard
 
     private static string MenuHint(string menu) => menu switch
     {
-        "main" => "Diese Auswahl läuft, solange der Taster gehalten wird. Fest sind „Klicken“ vorn und „Mehr …“ am Ende.",
+        "main" => "Diese Auswahl läuft, sobald der Taster gedrückt wird. Fest sind „Klicken“ vorn und „Mehr …“ am Ende.",
         "more" => "Diese Liste läuft von selbst – hier ist Platz für alles, was seltener gebraucht wird.",
-        _ => "Diese Auswahl läuft, wenn der Taster am Ziel gehalten wird. Fest ist „Linksklick“ vorn.",
+        _ => "Diese Auswahl läuft am Ziel, nach den beiden Linien. Fest ist „Linksklick“ vorn.",
     };
 
     private List<string> MenuList(string menu) => menu switch
@@ -415,10 +427,10 @@ public sealed class SetupWizard
     /// <summary>Der Taster wurde gedrückt.</summary>
     public void OnPress(TimeSpan now)
     {
-        if (Result != SetupResult.Open || Step == SetupStep.Switch) return;
+        if (Result != SetupResult.Open || Step == SetupStep.Switch || Practice != null) return;
         // Nachzucken und ein noch gehaltener Taster vom Schritt davor zählen nicht.
         if (_lastPress != TimeSpan.MinValue && (now - _lastPress).TotalMilliseconds < 300) return;
-        if ((now - _enteredAt).TotalMilliseconds < 500) return;
+        if ((now - _enteredAt).TotalMilliseconds < 500 || now < _quietUntil) return;
         _lastPress = now;
         int idx = IndexAt(now - TimeSpan.FromMilliseconds(Math.Max(0, Settings.Timing.ReactionGraceMs)));
         Choose(idx, now);
@@ -463,6 +475,7 @@ public sealed class SetupWizard
                 or SetupStep.TourWords or SetupStep.TourHide:
                 if (id == "back") { Enter(PrevOf(Step), now); return; }
                 if (id == "again") { Enter(Step, now); return; }
+                if (id == "try") { StartPractice(now); return; }
                 switch (id)
                 {
                     case "after": Settings.Mouse.ClickChoice = true; break;
@@ -600,6 +613,12 @@ public sealed class SetupWizard
 
     public void Tick(TimeSpan now)
     {
+        if (Practice != null)
+        {
+            Practice.Tick(now);
+            if (Practice.Finished) EndPractice(now);
+            return;
+        }
         if (Result != SetupResult.Open || _options.Count == 0) return;
         int idx = IndexAt(now);
         if (idx == Highlight) return;
@@ -607,6 +626,28 @@ public sealed class SetupWizard
         Feedback?.Invoke(FeedbackKind.Step);
         Announce?.Invoke(_options[idx].Title);
         Changed?.Invoke();
+    }
+
+    private void StartPractice(TimeSpan now)
+    {
+        Practice = new KeyboardPractice(Settings, now);
+        Practice.Changed += () =>
+        {
+            if (Practice is { Finished: false } p)
+                Announce?.Invoke(p.Succeeded ? "geschafft" : $"Jetzt mit {KindName(p.Kind)}: hallo schreiben");
+            Changed?.Invoke();
+        };
+        Announce?.Invoke($"Ausprobieren. Jetzt mit {KindName(Practice.Kind)}: hallo schreiben");
+        Changed?.Invoke();
+    }
+
+    /// <summary>Ausprobieren beenden – zurück zur Wahl der Tastatur.</summary>
+    public void EndPractice(TimeSpan now)
+    {
+        if (Practice == null) return;
+        Practice = null;
+        _quietUntil = now + TimeSpan.FromMilliseconds(1500);
+        Enter(SetupStep.TourWrite, now, stayOn: Settings.Keyboard.Kind.ToString());
     }
 
     /// <summary>0..1: Ablauf des aktuellen Feldes (Balken am markierten Feld).</summary>
@@ -701,7 +742,7 @@ public sealed class SetupWizard
                 break;
 
             case SetupStep.Style:
-                list.Add(new SetupOption("hold", "Halten & Loslassen", "empfohlen: Solange der Taster gehalten wird, läuft die Markierung – loslassen nimmt, was leuchtet. Kurz tippen klickt.",
+                list.Add(new SetupOption("hold", "Halten & Loslassen", "empfohlen: Solange der Taster gehalten wird, läuft die Markierung – loslassen nimmt, was leuchtet. Kurz tippen startet das Klicken.",
                     Settings.Timing.Style == InteractionStyle.Wortampel));
                 list.Add(new SetupOption("tap", "Nur Tippen", "wenn Halten schwerfällt: Die Markierung läuft von selbst – jedes Drücken nimmt, was leuchtet.",
                     Settings.Timing.Style == InteractionStyle.Tap));
@@ -714,7 +755,9 @@ public sealed class SetupWizard
                 break;
 
             case SetupStep.TourClick:
-                list.Add(new SetupOption("after", "Nach dem Zielen", "empfohlen: am Ziel kurz drücken = Linksklick – halten: Rechtsklick, Doppelklick, Ziehen …",
+                list.Add(new SetupOption("after", "Nach dem Zielen", Settings.Timing.Style == InteractionStyle.Wortampel
+                        ? "empfohlen: am Ziel kurz drücken = Linksklick – halten: Rechtsklick, Doppelklick, Ziehen …"
+                        : "empfohlen: am Ziel laufen Linksklick, Rechtsklick, Doppelklick … – drücken nimmt",
                     Settings.Mouse.ClickChoice));
                 list.Add(new SetupOption("before", "Vorher im Menü", "Klickart zuerst wählen, dann wird am Ziel sofort geklickt – ein Druck weniger",
                     !Settings.Mouse.ClickChoice));
@@ -734,6 +777,7 @@ public sealed class SetupWizard
                     Settings.Keyboard.Kind == KeyboardKind.Qwertz));
                 list.Add(new SetupOption(nameof(KeyboardKind.Morse), "Morse", "kurz = Punkt, lang = Strich – ohne auf die Markierung zu warten",
                     Settings.Keyboard.Kind == KeyboardKind.Morse));
+                list.Add(new SetupOption("try", "Ausprobieren", "selbst „hallo“ schreiben – mit jeder der drei Tastaturen"));
                 tail.Add(back);
                 break;
 
@@ -792,7 +836,7 @@ public sealed class SetupWizard
                 break;
 
             case SetupStep.TempoTune:
-                list.Add(new SetupOption("ok", "✓ Passt so", "zurück zur Übersicht"));
+                list.Add(new SetupOption("ok", "✓ Passt so", "zurück zu den Bereichen"));
                 list.Add(new SetupOption("faster", "▲ Schneller", "eine Stufe schneller – noch einmal drücken stellt weiter"));
                 list.Add(new SetupOption("slower", "▼ Langsamer", "eine Stufe langsamer"));
                 break;
@@ -821,7 +865,7 @@ public sealed class SetupWizard
                 if (at > 0) list.Add(new SetupOption("up", "◀ Nach vorn", "eine Stelle früher – noch einmal drücken schiebt weiter"));
                 if (at >= 0 && at < entries.Count - 1) list.Add(new SetupOption("down", "▶ Nach hinten", "eine Stelle später"));
                 if (_menu == "main") list.Add(new SetupOption("move", "→ Nach „Mehr …“", "in die Liste „Mehr …“ verschieben"));
-                if (_menu == "more") list.Add(new SetupOption("move", "→ In die Hauptauswahl", "in die Auswahl verschieben, die beim Halten läuft"));
+                if (_menu == "more") list.Add(new SetupOption("move", "→ In die Hauptauswahl", "in die Auswahl verschieben, die zuerst läuft"));
                 // „Einrichten“ muss erreichbar bleiben – sonst ließe sich nichts mehr zurückstellen.
                 if (_entry != MenuCatalog.Setup || _menu == "choice")
                     list.Add(new SetupOption("remove", "✕ Herausnehmen", "aus dem Menü entfernen – lässt sich jederzeit wieder aufnehmen"));
@@ -843,7 +887,9 @@ public sealed class SetupWizard
             case SetupStep.Extras:
                 list.Add(new SetupOption("choice", "Klickart wählen: " + (Settings.Mouse.ClickChoice ? "nach dem Zielen" : "vorher"),
                     Settings.Mouse.ClickChoice
-                        ? "Jetzt: Erst zielen – der Mauszeiger bleibt am Ziel. Dann noch einmal drücken: kurz klickt links, gedrückt halten zeigt Rechtsklick · Doppelklick … Drücken stellt um auf „vorher“."
+                        ? Settings.Timing.Style == InteractionStyle.Wortampel
+                            ? "Jetzt: Erst zielen – der Mauszeiger bleibt am Ziel. Dann noch einmal drücken: kurz klickt links, gedrückt halten zeigt Rechtsklick · Doppelklick … Drücken stellt um auf „vorher“."
+                            : "Jetzt: Erst zielen – am Ziel laufen Linksklick · Rechtsklick · Doppelklick …, Drücken nimmt. Drücken stellt um auf „vorher“."
                         : "Jetzt: Die Klickart steht im Menü (Doppelklick, Rechtsklick …), nach der zweiten Linie wird sofort geklickt. Drücken stellt um auf „nach dem Zielen“."));
                 list.Add(new SetupOption("hover", "Zeiger folgt der Linie: " + onOff(Settings.Mouse.HoverFollow),
                     "Der Mauszeiger läuft mit – Webseiten zeigen, was unter ihm liegt (Vorschau, Menüs, Bedienleiste von Videos)."));

@@ -30,7 +30,7 @@ internal sealed class DockState
 /// Klick-Modus: schmale Leiste mit dem Menü bzw. der Anweisung für den Linien-Scan. Schreib-Modus: die Wortampel.
 /// Bekommt nie den Fokus – Eingaben landen im Programm dahinter.
 /// </summary>
-internal sealed class DockWindow : Window
+internal sealed class DockView : UserControl
 {
     private const double HeaderDip = 70;
 
@@ -52,12 +52,14 @@ internal sealed class DockWindow : Window
     private bool _fineCancelShown;
     private bool _holdStyle = true;
 
-    public DockWindow()
+    public DockView()
     {
-        Ui.Overlay(this, clickThrough: false);
-        Title = "Mouse Scan";
         Content = BuildFrame();
     }
+
+    // Vor dem ersten Layout ist ActualWidth/-Height noch 0 – dann gilt die feste Größe (Vorschau) oder die des Fensters.
+    private double ViewW => ActualWidth > 0 ? ActualWidth : !double.IsNaN(Width) ? Width : Window.GetWindow(this) is { } w && !double.IsNaN(w.Width) ? w.Width : 0;
+    private double ViewH => ActualHeight > 0 ? ActualHeight : !double.IsNaN(Height) ? Height : Window.GetWindow(this) is { } w && !double.IsNaN(w.Height) ? w.Height : 0;
 
     private UIElement BuildFrame()
     {
@@ -136,9 +138,9 @@ internal sealed class DockWindow : Window
             _morseBar.Width = Math.Max(0, _morseBarHost.ActualWidth - 4) * (m.Pressing ? cmd : m.Code.Length > 0 ? pause : word);
             _morseBar.Background = m.Pressing ? _t.Back : m.Code.Length > 0 ? Ui.Brush(MorseDot) : Ui.Brush(WordColor);
             _morseBarText.Text = m.Pressing
-                ? cmd > 0 ? "weiter halten: Vorschläge und Befehle" : ""
+                ? cmd > 0 ? m.HoldDiscards ? "weiter halten: Buchstaben verwerfen" : "weiter halten: Wörter und Befehle" : ""
                 : m.Code.Length > 0 ? "Pause schreibt den Buchstaben"
-                : word > 0 ? "weiter Pause: Leerzeichen" : "";
+                : word > 0 ? "noch warten: Leerzeichen folgt" : "";
         }
 
         // Linien-Scan: Wechsel „loslassen = abbrechen“ sofort zeigen
@@ -228,14 +230,14 @@ internal sealed class DockWindow : Window
         if (app.Mode == AppMode.Desktop && app.Desktop.Phase is not (DesktopPhase.Idle or DesktopPhase.Menu or DesktopPhase.Choice))
             return "";   // steht groß in der Leiste
         if (!nav.IsOpen && app.Mode == AppMode.Keyboard && app.Keyboard.IsMorse)
-            return $"Kurz: ·   lang: −   ·   Pause schreibt   ·   {s.Keyboard.Morse.CommandHoldMs / 1000.0:0.#} s halten: Wörter und Befehle";
+            return $"Kurz = Punkt   ·   lang = Strich   ·   Pause schreibt   ·   {s.Keyboard.Morse.Timings(s.Timing).Command / 1000.0:0.#} s halten: Wörter und Befehle";
         if (!nav.IsOpen)
             return app.Mode == AppMode.Keyboard
-                ? hold ? "Halten: die Zeilen laufen – loslassen nimmt  ·  kurz tippen: Befehle" : "Drücken startet – drücken nimmt, was leuchtet"
+                ? hold ? "Kurz tippen: Befehle  ·  Halten: Zeilen laufen – loslassen nimmt" : "Drücken startet – drücken nimmt, was leuchtet"
                 : app.Desktop.ScrollMode
                     ? hold ? "Kurz tippen: runter  ·  Halten: Auswahl läuft – loslassen nimmt  ·  gescrollt wird am Zeichen ⇕"
                            : "Drücken startet – drücken nimmt, was leuchtet  ·  gescrollt wird am Zeichen ⇕"
-                    : hold ? "Kurz tippen: klicken  ·  Halten: Menü läuft – loslassen nimmt" : "Drücken startet – drücken nimmt, was leuchtet";
+                    : hold ? "Kurz tippen: Linie startet  ·  Halten: Menü läuft – loslassen nimmt" : "Drücken startet – drücken nimmt, was leuchtet";
         if (nav.State == NavState.Repeating) return "wird wiederholt, solange gehalten wird";
         if (nav.State == NavState.WaitRelease) return "loslassen";
         var l = nav.Current;
@@ -245,7 +247,7 @@ internal sealed class DockWindow : Window
         if (l.Parked) return $"Ende – loslassen = {nav.NeutralMeaning}"
             + (nav.Levels.Count == 1 && s.Timing.HideHoldMs > 0 ? $"  ·  {s.Timing.HideHoldMs / 1000.0:0.#} s weiter halten blendet aus" : "");
         if (l.Waiting) return "loslassen – dann läuft die Auswahl von selbst, drücken nimmt";
-        return l.Held ? "weiter halten … loslassen nimmt, was leuchtet" : "läuft von selbst … drücken nimmt, was leuchtet";
+        return l.Held ? "weiter halten … loslassen nimmt" : "läuft von selbst … drücken nimmt, was leuchtet";
     }
 
     // ================================================================== Klick-Modus
@@ -255,9 +257,9 @@ internal sealed class DockWindow : Window
     {
         string goal = d.PendingClick switch
         {
-            ClickKind.Point => "über der Stelle ist, an der gescrollt werden soll",
-            ClickKind.Drag when d.DragFrom == null => "über dem Startpunkt ist",
-            _ => "über dem Ziel ist",
+            ClickKind.Point => "auf der Stelle ist, an der gescrollt werden soll",
+            ClickKind.Drag when d.DragFrom == null => "auf dem Startpunkt ist",
+            _ => "auf dem Ziel ist",
         };
         string done = d.PendingClick switch
         {
@@ -274,10 +276,10 @@ internal sealed class DockWindow : Window
         return d.Phase switch
         {
             DesktopPhase.SweepX => ("① Die Linie läuft nach rechts", "Drücken, wenn sie " + goal),
-            DesktopPhase.FineX => ("Die Linie steht", "Loslassen: weiter  ·  zu weit? Gedrückt halten – sie läuft langsam zurück"),
+            DesktopPhase.FineX => ("Die Linie steht", "Loslassen: weiter  ·  zu weit? Weiter halten – sie läuft langsam zurück"),
             DesktopPhase.SweepY => ("② Die Linie läuft nach unten", "Drücken, wenn sie " + goal
                 + (d.ChoiceAhead || d.PendingClick is ClickKind.Point or ClickKind.Drag or ClickKind.Hover ? "" : " – dann wird geklickt")),
-            DesktopPhase.FineY => ("Die Linie steht", "Loslassen: " + done + "  ·  zu weit? Gedrückt halten – sie läuft langsam zurück"),
+            DesktopPhase.FineY => ("Die Linie steht", "Loslassen: " + done + "  ·  zu weit? Weiter halten – sie läuft langsam zurück"),
             DesktopPhase.Aimed => ("③ Das Ziel steht", "Kurz drücken: Linksklick  ·  Gedrückt halten: " + held),
             DesktopPhase.WaitRelease => ("Loslassen", ""),
             _ => ("", ""),
@@ -381,7 +383,7 @@ internal sealed class DockWindow : Window
         for (int r = 0; r < layout.Rows.Count; r++)
             bands.Add((new RowTag(r), inRow ? (Equals(selRow, new RowTag(r)) ? 2.4 : 0.5) : 1.0));
 
-        double bodyH = Math.Max(120, ActualHeight - HeaderDip - 14);
+        double bodyH = Math.Max(120, ViewH - HeaderDip - 14);
         double unit = bodyH / bands.Sum(b => b.Weight);
         foreach (var b in bands) _body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(b.Weight, GridUnitType.Star) });
 
@@ -526,7 +528,7 @@ internal sealed class DockWindow : Window
         var items = lvl.Items.Select((it, i) => (it, i)).Where(x => !x.it.IsNeutral).ToList();
         int cols = items.Count <= 8 ? Math.Max(1, items.Count) : items.Count <= 10 ? 5 : 7;
         int rowsN = (int)Math.Ceiling(items.Count / (double)cols);
-        double h = Math.Max(120, ActualHeight - HeaderDip - 14) / Math.Max(1, rowsN);
+        double h = Math.Max(120, ViewH - HeaderDip - 14) / Math.Max(1, rowsN);
         var grid = new UniformGrid { Columns = cols };
         foreach (var (it, i) in items)
             grid.Children.Add(Card(it.Label, null, null, lvl.Highlight == i, Math.Clamp(h * 0.3, 16, 34)));
@@ -550,8 +552,8 @@ internal sealed class DockWindow : Window
     {
         var m = kb.Morse;
         string code = m.CodeWithPress(now);
-        double bodyH = Math.Max(120, ActualHeight - HeaderDip - 14);
-        double width = Math.Max(600, ActualWidth - 24);
+        double bodyH = Math.Max(120, ViewH - HeaderDip - 14);
+        double width = Math.Max(600, ViewW - 24);
 
         _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2.1, GridUnitType.Star) });
         _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6.4, GridUnitType.Star) });
@@ -585,6 +587,7 @@ internal sealed class DockWindow : Window
             Text = code.Length == 0
                 ? kb.CorrectionNote is { } fix ? $"korrigiert: {fix}  ·  Löschen = zurück"
                 : m.LastWasUnknown ? "unbekannt – nichts geschrieben"
+                : m.LastDiscarded ? "verworfen – neu anfangen"
                 : last == "⌫" ? "gelöscht" : last.Length > 0 ? "zuletzt geschrieben" : "noch nichts"
                 : MorseCode.IsError(code) ? MorseCode.Pretty(code) + "  = löschen" : MorseCode.Pretty(code),
             FontSize = Math.Clamp(bodyH * 0.14, 12, 44), FontWeight = FontWeights.Bold,
@@ -620,16 +623,16 @@ internal sealed class DockWindow : Window
         var lines = new List<(string Text, bool Strong)>();
         if (deeper.Count > 0)
         {
-            lines.Add(("weiter:", false));
+            lines.Add(("noch möglich:", false));
             lines.AddRange(deeper.Select(d => ($"{kb.LabelChar(d.Text!)}   {MorseCode.Pretty(d.Code)}", true)));
         }
         else if (s.Keyboard.WordPrediction && !kb.PrivateField)
         {
             var words = kb.Suggestions.Take(KeyboardController.MorseSuggestionCount).ToList();
-            lines.Add((words.Count > 0 ? "Lange halten – sofort loslassen nimmt ①:" : "Wörter: noch keine", false));
+            lines.Add((words.Count > 0 ? "Lange halten: Wörter laufen – loslassen nimmt:" : "Wörter: noch keine", false));
             lines.AddRange(words.Select((w, i) => ($"{"①②③"[i]}  {w}", true)));
         }
-        lines.Add(("danach  ␣ Leerzeichen · ⌫ · ⏎ · Zeichen …", false));
+        lines.Add(("dann  ␣ Leerzeichen · ⌫ · ⏎ · Zeichen …", false));
         lines.Add(("· · · · · ·  löscht das letzte Zeichen", false));
         var stack = new UniformGrid { Columns = 1, Rows = lines.Count };
         foreach (var (text, strong) in lines)
@@ -751,7 +754,8 @@ internal sealed class DockWindow : Window
         var grid = new Grid();
         grid.Children.Add(new Viewbox
         {
-            Margin = tight ? new Thickness(4, 1, 4, 1) : new Thickness(12, 2, 12, 2),
+            // Oben Platz für den Farbstreifen – sonst verdeckt er in niedrigen Zeilen die Umlaut-Punkte (Ä Ö Ü).
+            Margin = tight ? new Thickness(4, accentStripe && accentColor != null ? 5 : 1, 4, 1) : new Thickness(12, accentStripe && accentColor != null ? 6 : 2, 12, 2),
             StretchDirection = StretchDirection.DownOnly,
             Child = new TextBlock
             {
@@ -809,4 +813,26 @@ internal sealed class DockWindow : Window
         _stepBar = bar;
         _stepHost = measure;
     }
+}
+
+/// <summary>Das Fenster der Leiste – der Inhalt ist <see cref="DockView"/> (dieselbe Ansicht zeigt die Einführung).</summary>
+internal sealed class DockWindow : Window
+{
+    private readonly DockView _view = new();
+
+    public DockWindow()
+    {
+        Ui.Overlay(this, clickThrough: false);
+        Title = "Mouse Scan";
+        Content = _view;
+    }
+
+    public void ApplyTheme(Theme t)
+    {
+        FontFamily = t.Font;
+        _view.ApplyTheme(t);
+    }
+
+    public void Tick(AppController app, DockState st) => _view.Tick(app, st);
+    public void Render(AppController app, DockState st, AppSettings s) => _view.Render(app, st, s);
 }

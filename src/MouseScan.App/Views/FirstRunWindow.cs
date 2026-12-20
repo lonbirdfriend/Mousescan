@@ -32,7 +32,7 @@ internal sealed class FirstRunWindow : Window
     private readonly TextBlock _text = new() { FontSize = 19, Foreground = Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 18) };
     private readonly Grid _body = new();
     private readonly TextBlock _foot = new() { FontSize = 16, Foreground = Dim, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(30) };
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(15) };   // wie die Leiste: Markierung ohne Verzögerung
     private Border? _stepBar;
     private FrameworkElement? _stepHost;
     private readonly List<Border> _previewChips = new();
@@ -92,10 +92,19 @@ internal sealed class FirstRunWindow : Window
     public void FreezeScene(double ms)
     {
         _frozenAt = ms;
+        SyncScene();
         _scene?.Update(ms);
     }
 
     private double? _frozenAt;
+
+    /// <summary>Beim Ausprobieren zeigt das Schreib-Bild die Übung (mit der Uhr des Tasters) statt der Vorführung.</summary>
+    private void SyncScene()
+    {
+        if (_scene is not WriteScene write) return;
+        write.Practice = _wizard.Practice;
+        write.LiveNow = _clock();
+    }
 
     private UIElement BuildFrame()
     {
@@ -114,7 +123,7 @@ internal sealed class FirstRunWindow : Window
         brand.Children.Add(new TextBlock { Text = "  einrichten", FontSize = 19, Foreground = Dim, VerticalAlignment = VerticalAlignment.Center });
         head.Children.Add(brand);
 
-        var more = new Button { Content = "Einstellungen für Betreuende …", Padding = new Thickness(14, 6, 14, 6), Background = Brushes.White, FontSize = 14, Focusable = false };
+        var more = new Button { Content = "Einstellungen für Assistierende …", Padding = new Thickness(14, 6, 14, 6), Background = Brushes.White, FontSize = 14, Focusable = false };
         more.Click += (_, _) => { Close(); _openSettings(); };
         var foot = new DockPanel { Margin = new Thickness(0, 16, 0, 0) };
         DockPanel.SetDock(more, Dock.Right);
@@ -139,7 +148,8 @@ internal sealed class FirstRunWindow : Window
     private void OnSwitch(bool down, TimeSpan at)
     {
         _lastActivity = DateTime.Now;
-        if (down) _wizard.OnPress(at);
+        if (_wizard.Practice is { } practice) practice.OnRaw(down, at);   // Ausprobieren: der Taster bedient die Tastatur oben
+        else if (down) _wizard.OnPress(at);
     }
 
     private void OnTimer()
@@ -148,6 +158,7 @@ internal sealed class FirstRunWindow : Window
         if (_stepBar != null && _stepHost != null)
             _stepBar.Width = Math.Max(0, _stepHost.ActualWidth - 28) * _wizard.StepProgress(_clock());
         UpdatePreview();
+        SyncScene();
         _scene?.Update(_frozenAt ?? _sceneClock.Elapsed.TotalMilliseconds);
 
         // Bleibt die Einrichtung 15 Minuten unberührt, endet sie von selbst – niemand bleibt darin hängen.
@@ -228,7 +239,7 @@ internal sealed class FirstRunWindow : Window
         _body.Children.Clear();
 
         // Einführung: oben das bewegte Bild, darunter die Wahl
-        var scene = guided ? TourScene.For(_wizard.Step, SceneVariant(), _wizard.CandidateName != null) : null;
+        var scene = guided ? TourScene.For(_wizard.Step, SceneVariant(), _wizard.CandidateName != null, _wizard.Settings) : null;
         if (scene == null) { _scene = null; _sceneFrame = null; }
         else if (_scene?.Id != scene.Id)
         {
@@ -245,11 +256,16 @@ internal sealed class FirstRunWindow : Window
             _sceneFrame.Margin = new Thickness(0, 0, 0, 14);
             _sceneFrame.VerticalAlignment = VerticalAlignment.Top;
             panel.Children.Add(_sceneFrame);
-            if (_wizard.Step == SetupStep.Switch)
+            if (_wizard.Practice is { } practice)
+            {
+                panel.Children.Add(PracticePanel(practice));
+                _foot.Text = "Ihr Taster bedient jetzt die Tastatur oben. Geschrieben wird nur hier – nichts landet in anderen Programmen.";
+            }
+            else if (_wizard.Step == SetupStep.Switch)
             {
                 if (_wizard.SwitchWarning.Length > 0)
                     panel.Children.Add(new TextBlock { Text = _wizard.SwitchWarning, FontSize = 16, Foreground = Brushes.DarkOrange, TextWrapping = TextWrapping.Wrap });
-                _foot.Text = "Die linke Maustaste, Tab und Esc werden nicht eingelernt – sie bleiben für helfende Personen frei.";
+                _foot.Text = "Die linke Maustaste, Tab und Esc werden nicht eingelernt – sie bleiben für Assistierende frei.";
             }
             else
             {
@@ -264,7 +280,7 @@ internal sealed class FirstRunWindow : Window
         {
             case SetupStep.Switch:
                 _body.Children.Add(SwitchPanel());
-                _foot.Text = "Die linke Maustaste, Tab und Esc werden nicht eingelernt – sie bleiben für helfende Personen frei.";
+                _foot.Text = "Die linke Maustaste, Tab und Esc werden nicht eingelernt – sie bleiben für Assistierende frei.";
                 break;
             case SetupStep.TempoTune when _wizard.TuneArea is { } area:
             {
@@ -293,6 +309,7 @@ internal sealed class FirstRunWindow : Window
         return _wizard.Step switch
         {
             SetupStep.TourClick => hi is "before" or "after" ? hi : s.Mouse.ClickChoice ? "after" : "before",
+            SetupStep.TourWrite when _wizard.Practice != null => "practice",
             SetupStep.TourWrite => Enum.TryParse<KeyboardKind>(hi, out _) ? hi! : s.Keyboard.Kind.ToString(),
             SetupStep.TourWords => hi is "words-on" or "words-off" ? hi : s.Keyboard.WordPrediction ? "words-on" : "words-off",
             _ => "",
@@ -384,10 +401,46 @@ internal sealed class FirstRunWindow : Window
         }
     }
 
+    /// <summary>Beim Ausprobieren: welche Tastaturen schon dran waren, und zwei Knöpfe für Assistierende.</summary>
+    private UIElement PracticePanel(KeyboardPractice p)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+        for (int i = 0; i < KeyboardPractice.Kinds.Length; i++)
+        {
+            var k = KeyboardPractice.Kinds[i];
+            string mark = p.Done.Contains(k) ? "✓ " : p.Skipped.Contains(k) ? "– " : i == p.Index ? "▸ " : "";
+            row.Children.Add(new Border
+            {
+                Padding = new Thickness(16, 8, 16, 8), Margin = new Thickness(6, 0, 6, 0), CornerRadius = new CornerRadius(18),
+                Background = i == p.Index ? Ui.Highlight : p.Done.Contains(k) ? Ui.Brush("#FFDCFCE7") : Soft,
+                Child = new TextBlock { Text = mark + SetupWizard.KindName(k), FontSize = 17, FontWeight = i == p.Index ? FontWeights.Bold : FontWeights.Normal, Foreground = Ink },
+            });
+        }
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 16, 0, 0) };
+        Button Btn(string text, Action click)
+        {
+            var b = new Button { Content = text, Padding = new Thickness(16, 7, 16, 7), Margin = new Thickness(6, 0, 6, 0), FontSize = 15, Background = Brushes.White, Focusable = false };
+            b.Click += (_, _) => { _lastActivity = DateTime.Now; click(); };
+            return b;
+        }
+        if (p.Index + 1 < KeyboardPractice.Kinds.Length)
+            buttons.Children.Add(Btn("Nächste Tastatur ▸", () => p.Skip(_clock())));
+        buttons.Children.Add(Btn("Ausprobieren beenden", () => _wizard.EndPractice(_clock())));
+        var stack = new StackPanel();
+        stack.Children.Add(row);
+        stack.Children.Add(new TextBlock
+        {
+            Text = $"Nach „{KeyboardPractice.Word}“ kommt von selbst die nächste Tastatur. Ohne Druck geht es nach {KeyboardPractice.IdleSkipMs / 1000} Sekunden weiter.",
+            FontSize = 15, Foreground = Dim, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 12, 0, 0),
+        });
+        stack.Children.Add(buttons);
+        return stack;
+    }
+
     private UIElement OptionsPanel()
     {
         // Geführt mit wenigen Feldern: als Kacheln nebeneinander – darüber hat das Bild Platz.
-        bool tiles = _wizard.Progress.Of > 0 && _wizard.Options.Count <= 4;
+        bool tiles = _wizard.Progress.Of > 0 && _wizard.Options.Count <= 5;
         var list = new UniformGrid { Columns = tiles ? _wizard.Options.Count : 1, VerticalAlignment = tiles ? VerticalAlignment.Top : VerticalAlignment.Stretch };
         // Viele Felder (lange Listen): etwas kompakter, damit alle ohne Scrollen auf die Seite passen.
         bool compact = _wizard.Options.Count > 6;
@@ -400,10 +453,10 @@ internal sealed class FirstRunWindow : Window
     /// <summary>Kachel: Titel oben, Erklärung darunter. Markiert wie die Karten (dunkel, Rahmen, Ablaufbalken).</summary>
     private UIElement OptionTile(SetupOption o, int index, bool hi)
     {
-        var stack = new StackPanel { Margin = new Thickness(18, 14, 18, 18) };
+        var stack = new StackPanel { Margin = _wizard.Options.Count >= 5 ? new Thickness(14, 12, 12, 16) : new Thickness(18, 14, 18, 18) };
         stack.Children.Add(new TextBlock
         {
-            Text = o.Title, FontSize = 23, FontWeight = FontWeights.Bold, Foreground = hi ? Brushes.White : Ink, TextWrapping = TextWrapping.Wrap,
+            Text = o.Title, FontSize = _wizard.Options.Count >= 5 ? 19 : 23, FontWeight = FontWeights.Bold, Foreground = hi ? Brushes.White : Ink, TextWrapping = TextWrapping.Wrap,
         });
         stack.Children.Add(new TextBlock
         {

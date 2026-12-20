@@ -206,6 +206,7 @@ internal sealed class MacApp : Application
         desk.Nav.Announce += _fb.Speak;
         desk.Nav.Fault += ex => Log.Error("Auswahl (Menü)", ex);
         desk.SetupRequested += () => Dispatcher.UIThread.Post(() => ShowFirstRun(switchKnown: true));
+        desk.SettingsChanged += SaveSettings;
         desk.TargetsRequested += () => _ = CollectTargetsAsync();
         desk.ProgramsProvider = _programs.Items;
         desk.WindowsProvider = MacWindows.Items;
@@ -247,8 +248,10 @@ internal sealed class MacApp : Application
     private void OnTick()
     {
         var now = Now;
+        _filter.Configure(_settings.Timing, morse: _ctl.Mode == AppMode.Keyboard && _ctl.Keyboard.IsMorse);
         _filter.Tick(now);
-        _ctl.Tick(now, Paused);
+        // Steckt ein Druck noch im Filter, laufen die Abläufe nur bis zu seinem Beginn – er kommt sonst zu spät.
+        _ctl.Tick(_filter.ClockFor(now), Paused);
 
         if ((DateTime.Now - _lastSecond).TotalSeconds >= 1)
         {
@@ -627,6 +630,13 @@ internal sealed class MacApp : Application
         if (_settingsWin == null && _firstRunWin == null && _permWin == null) MacSystem.Deactivate();
     }
 
+    /// <summary>Über das Menü geänderte Einstellung (z. B. Töne) sichern.</summary>
+    private void SaveSettings()
+    {
+        try { _settings.Save(AppPaths.SettingsFile); }
+        catch (Exception ex) { Log.Error("Einstellungen speichern", ex); }
+    }
+
     private void ApplySettings(AppSettings s)
     {
         _settings = s.Normalize();
@@ -648,9 +658,7 @@ internal sealed class MacApp : Application
 
     private void ApplyFilterSettings()
     {
-        _filter.DebounceMs = _settings.Timing.DebounceMs;
-        _filter.MinPressMs = _settings.Timing.MinPressMs;
-        _filter.IgnoreRepeatMs = _settings.Timing.IgnoreRepeatMs;
+        _filter.Configure(_settings.Timing, morse: _ctl.Mode == AppMode.Keyboard && _ctl.Keyboard.IsMorse);
     }
 
     private async Task CheckUpdatesAsync(bool interactive)
