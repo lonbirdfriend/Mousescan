@@ -62,7 +62,7 @@ jobs:
   # eines Pull Requests lässt sich auf einem Mac ausprobieren (Artefakt, 5 Tage; Apple Silicon).
   mac:
     name: Mac-Installer (Probe)
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
