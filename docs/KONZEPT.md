@@ -212,7 +212,12 @@ laufen von selbst. Die Programmliste wird im Hintergrund gelesen; Ordner ohne Zu
 
 ---
 
-## 5. Schreiben (Wortampel)
+## 5. Schreiben (Wortampel · QWERTZ · Morse)
+
+Drei Tastaturarten, wählbar in den Einstellungen und in der Einrichtung per Taster. Befehle, Wortvorhersage,
+Großschreibung und Mitschreibzeile sind bei allen dieselben.
+
+### Wortampel (Standard)
 
 Oberste Ebene (feste Reihenfolge): **Befehle (Feld 0) · Wörter ✎ · Grün ● · Gelb ▲ · Rot ■ · Grün ◆ · ✕**
 
@@ -232,7 +237,58 @@ Tasten der Zeile, nicht am Anfang.
 nur noch drei, vier bekannte Zeichen. Ein Buchstabe bleibt deshalb nur 65 % des Scan-Takts markiert (einstellbar,
 30–100 %).
 
-Ein zweites Layout „nach Häufigkeit“ (e n i / s r a …) ist ca. 20 % schneller; eigene Layouts als JSON.
+Eigene Layouts als JSON. (Ein Layout „nach Häufigkeit“ gab es früher – ohne gewohnte Reihenfolge war es nicht
+schneller, sondern nur schwerer zu finden; es ist entfallen.)
+
+**Nach Löschen wieder vorn:** Wie nach jedem Buchstaben und nach dem Leerzeichen geht es nach „Löschen“ wieder am
+Anfang los. Beim Halten wiederholt sich das Löschen weiterhin. (In Untermenüs wie „Mehr“ bleibt die Markierung stehen.)
+
+### QWERTZ
+
+Das volle deutsche Layout, gezeichnet wie die Computertastatur – jede Taste so breit wie dort (⌫, ⏎, ⇧, Leertaste),
+die Reihen eingerückt und bündig:
+
+| Reihe | Tasten |
+|---|---|
+| Zahlen | 1 2 3 4 5 6 7 8 9 0 ß ⌫ (mit ⇧: ! " § $ % & / ( ) = ?) |
+| Q | q w e r t z u i o p ü + ⏎ |
+| A | a s d f g h j k l ö ä # |
+| Y | ⇧ < y x c v b n m , . - (mit ⇧: > ; : _) |
+| Leertaste | #+= ◀ Leerzeichen ▶ |
+
+Gescannt wird nur die Tastatur: erst die Reihe, dann die einzelne Taste. **⇧** schaltet um: einmal groß → dauerhaft
+groß (⇪, die Taste ist eingefärbt) → klein; die Tasten zeigen immer, was sie gerade schreiben. **#+=** öffnet die
+Zeichenebene (@ € # & + * = / \ | ~ ( ) [ ] { } < > ^ ° % „ “ – … § $ £ ² ³ µ); nach einem Zeichen geht es von selbst
+zurück zu den Buchstaben – wie bei Handytastaturen. Gewohnt, aber mit 11–13 Tasten je Reihe deutlich mehr Schritte
+als die Wortampel. Ohne Ampelfarben: die Reihen tragen eigene Farben (farbenblind-sicher auf Wunsch).
+
+### Morse
+
+Kein Scan beim Schreiben – der Taster selbst gibt den Code ein:
+
+- **kurz** (unter „kurz tippen“) = Punkt ·, **länger** = Strich −; schon beim Halten zeigt die Leiste, was es wird
+- **Pause** (Standard 1,2 s) schreibt den Buchstaben; ein Code, den es nicht gibt, wird verworfen (Ton „Abbruch“)
+- **lange halten** (Standard 1,6 s): ein angefangener Buchstabe wird geschrieben, dann laufen **zuerst die drei
+  Wortvorschläge**, danach die Befehle (Leerzeichen · Löschen · Enter · Groß · Zahlen · Zeichen · Klicken · Mehr) –
+  Loslassen nimmt. Sofort loslassen nimmt also den ersten Vorschlag; rechts in der Leiste stehen sie nummeriert ①②③
+- **Wortpause** (Standard 3,5 s, abschaltbar): bleibt der Taster nach einem Buchstaben so lange ruhig, folgt von selbst
+  ein Leerzeichen – wie die längere Pause zwischen Wörtern beim Funken
+- **Irrung:** sechs oder mehr Punkte (······) löschen das letzte Zeichen – wie beim Funken
+- **Autokorrektur** (abschaltbar): Am Wortende (Leerzeichen, Satzzeichen, Enter) wird ein unbekanntes Wort durch das
+  wahrscheinlich gemeinte ersetzt. Gemessen wird im Morsecode, nicht in Buchstaben: ein zerfallenes „a“ (·− → e t),
+  ein Punkt zu viel oder zu wenig kosten wenig, ein ganz anderer Buchstabe viel; häufige Wörter gewinnen bei
+  Gleichstand. Kurze Wörter werden nur bei sehr kleinem Abstand korrigiert, Namen und Unbekanntes bleiben sonst stehen.
+  Die Leiste zeigt „korrigiert: hetllo → hallo“, und **Löschen direkt danach nimmt die Korrektur zurück** (das Wort
+  wird dann gelernt)
+- **Sonderzeichen:** Ziffern und Satzzeichen nach dem internationalen Morsealphabet (. , ? ! - : ; / @ ( ) + = " ');
+  alles Weitere über „Zeichen“ in den Befehlen
+- ITU-Alphabet, dazu ä ·−·−, ö −−−·, ü ··−−, ß ···−−··, ch −−−−
+
+**Darstellung im Stil des Morse-Spielzeugs:** Baum mit der Wurzel oben („Antenne“), jede Ebene ein Zeichen mehr,
+links Punkt, rechts Strich, vier Ebenen (alle Buchstaben). Kreise = Punkt, Kästen = Strich. Der eingegebene Weg leuchtet
+wie die Lämpchen (Punkt grün, Strich rot), der erreichte Knoten ist markiert, die zwei nächsten Möglichkeiten bleiben
+deutlich, der Rest tritt zurück. Links groß der Buchstabe, der gerade entsteht, mit Balken für die Pause; rechts die
+Wortvorschläge bzw. ab der dritten Stelle, was über den Baum hinaus noch kommt (Ziffern, Satzzeichen).
 
 **Befehle (Feld 0, kurz tippen):** Leerzeichen · Löschen · Enter · Groß · Zahlen · Zeichen · Klicken · Mehr … –
 **Mehr:** ◀ · ▶ · Wort löschen · Rückgängig · Tab · Ausblenden. Zahlen und Zeichen bleiben für mehrere
@@ -241,7 +297,10 @@ Eingaben offen.
 **Wortvorhersage:** Die Zeile „Wörter“ steht direkt nach den Befehlen – ein Vorschlag spart meist mehrere
 Buchstaben, deshalb lohnt der eine Takt, den die Farbzeilen dadurch später kommen.
 
-- **Ergänzen:** zum angefangenen Wort die passenden Wörter (Grundwortschatz mit rund 2.200 Wörtern der Alltagssprache).
+- **Ergänzen:** zum angefangenen Wort die passenden Wörter (Grundwortschatz mit rund 2.500 Wörtern der Alltagssprache,
+  dazu häufige gebeugte Formen). Wörter, die in typischen Wendungen vorkommen, werden bevorzugt.
+- **Vertipper verziehen:** Findet sich zu den getippten Buchstaben nichts, kommen Wörter, die bis auf einen Buchstaben
+  passen („hsus“ → „Haus“) – nur dann, damit echte Treffer nicht verdrängt werden.
 - **Nächstes Wort:** nach einem Wort das, was meist folgt („guten“ → „Morgen“, „ich“ → „möchte · habe · bin“), am
   Satzanfang typische Anfänge. Grundlage ist eine Liste häufiger Wendungen (`wendungen-de.txt`).
 - **Lernt mit:** eigene Wörter und Wortfolgen steigen mit jeder Verwendung; neue Wörter erscheinen erst nach
@@ -293,8 +352,12 @@ Farben weiter.
 - **Pause** endet automatisch; offene Einstellungen schließen sich nach 10 min ohne Eingabe.
 - Eingangsfilter wertet gebündelt ankommende Flanken korrekt (kein verlorener Druck, wenn die Oberfläche kurz hängt).
 - Nach Abbruch der Einstellungen gilt wieder der gespeicherte Taster; in offenen Dialogen löst der Taster keine Knöpfe aus.
-- Kernlogik automatisch getestet (108 Tests: Navigator, beide Bedienarten, Linien-Scan, Klickart vorher/nach dem Zielen, Hover,
-  Scroll-Modus, Ziel-Magnet, eigene Menüs, Tempo je Bereich, Wortvorhersage, Ausblenden, Einrichtung per Taster,
+- **Menüs der Taskleiste:** Die Leiste holt sich regelmäßig nach oben. Liegt dabei ein Menü oder Popup eines anderen
+  Programms über ihr (ausgeblendete Symbole ^, Kontextmenüs im Infobereich), reiht sie sich direkt darunter ein, bis
+  es wieder zu ist – die Linien bleiben darüber und sind durchklickbar. Der Ziel-Magnet kennt auch diese Menüs.
+- Kernlogik automatisch getestet (129 Tests: Navigator, beide Bedienarten, Linien-Scan, Klickart vorher/nach dem Zielen, Hover,
+  Scroll-Modus, Ziel-Magnet, eigene Menüs, QWERTZ mit ⇧ und Zeichenebene, Morse mit Wortpause, Irrung und
+  Autokorrektur, Tempo je Bereich, Wortvorhersage, Ausblenden, Einrichtung und Einführung per Taster,
   Autostart-Regel, Einstellungs-Migration). Alte Einstellungsdateien werden übernommen – Taster und Tempo bleiben erhalten.
 - Die oberste Ebene wird bei jedem Öffnen frisch aufgebaut – Anzeige, Ansage und Auswahl der Wortvorschläge
   stimmen immer überein.
@@ -303,13 +366,20 @@ Farben weiter.
 
 - **Ein Klick:** `MouseScan-win-Setup.exe` (Velopack) installiert ohne Adminrechte nach `%LOCALAPPDATA%\MouseScan`,
   legt Verknüpfungen an und startet. Eigenständig (.NET ist enthalten).
-- **Einrichtung per Taster, erster Start:** ① Taster zweimal drücken (das zweite Drücken bestätigt – ein
-  Zufallstreffer wird so nicht zum Taster). ② Grundtempo: Langsam · Mittel · Schnell. ③ Bedienart. ④ Start mit
-  Windows. Die Auswahl läuft bewusst langsam von selbst (mindestens 2 s je Feld), Drücken nimmt, was leuchtet;
+- **Einrichtung per Taster, erster Start – die Einführung:** zehn Seiten, jede mit einem bewegten Bild, das genau
+  das vorführt, was die Seite erklärt (gezeichnet in WPF, keine Videodateien):
+  ① Willkommen – Taster zweimal drücken (das zweite Drücken bestätigt – ein Zufallstreffer wird so nicht zum Taster).
+  ② Die eine Regel (Markierung läuft, Drücken nimmt – „Verstanden“ ist schon die erste Übung). ③ Grundtempo.
+  ④ Bedienart. ⑤ Klicken mit den zwei Linien – Klickart *nach dem Zielen* oder *vorher*. ⑥ Scrollen, Fenster,
+  Programme. ⑦ Schreiben – Wortampel, QWERTZ oder Morse (das Bild zeigt die gerade markierte Tastatur).
+  ⑧ Wortvorschläge an/aus. ⑨ Ausblenden und Hilfe. ⑩ Start mit Windows. Wenige Felder stehen als Kacheln
+  nebeneinander, die Empfehlung vorn und mit „✓ eingestellt“ markiert; Punkte oben zeigen den Fortschritt, „Zurück“
+  geht jederzeit. Die Auswahl läuft bewusst langsam von selbst (mindestens 2 s je Feld), Drücken nimmt, was leuchtet;
   Anklicken mit der Maus geht auch. Warnung, wenn eine normale Taste (Leertaste/Enter) als Taster eingelernt wird.
+  Später lässt sich die Einführung in der Übersicht („Einführung“) noch einmal durchgehen.
 - **Einrichtung per Taster, später** („Mehr … → Einrichten“): eine Übersicht – Tempo (je Bereich, mit Vorschau) ·
-  Menüs (verschieben, herausnehmen, hinzufügen) · Bedienung · Klicken (Klickart, Hover, Ziel-Magnet) · Start mit
-  Windows · Anderer Taster · Fertig · Abbrechen. Lange Listen werden in Seiten geteilt („Weitere …“); „Zurück“ steht
+  Menüs (verschieben, herausnehmen, hinzufügen) · Bedienung · Klicken (Klickart, Hover, Ziel-Magnet) · Schreiben ·
+  Einführung · Start mit Windows · Anderer Taster · Fertig · Abbrechen. Lange Listen werden in Seiten geteilt („Weitere …“); „Zurück“ steht
   auf jeder Seite. Nach „Schneller“ oder „Nach vorn“ bleibt die Markierung auf dem Feld – noch einmal drücken stellt
   weiter. Gespeichert wird erst mit „Fertig“.
 - **Autostart:** Eintrag im „Run“-Schlüssel des Benutzers (keine Adminrechte), gesetzt in der Einrichtung oder den
@@ -329,6 +399,24 @@ Farben weiter.
   dem Update-Feed (Einrichtungen ohne GitHub-Zugang, lokale Tests).
 - Einstellungen/Wörter in `%APPDATA%\MouseScan` (überleben Updates und Neuinstallation).
 
+### Mac-Fassung
+
+Eigene App (`src/MouseScan.Mac`, Avalonia) über demselben Kern – Bedienung, Einrichtung, Tastaturen und Einstellungen
+sind gleich, nur der Systemzugriff ist neu (`src/MouseScan.Mac.Native`, direkte Aufrufe ohne Zusatzpakete):
+
+| Aufgabe | Windows | macOS |
+|---|---|---|
+| Taster abfangen | Low-Level-Hooks | CGEvent-Tap (Recht „Eingabeüberwachung“) |
+| Klicken, Tippen, Scrollen | SendInput | CGEvent (Recht „Bedienungshilfen“); Medientasten über NSEvent |
+| Ziel-Magnet, Eingabefeld erkennen | UI Automation | Accessibility-API (AXUIElement); Chrome/Electron mit `AXManualAccessibility` |
+| Leiste | AppBar (reserviert Platz) | schwebendes Fenster über Dock-Ebene auf allen Spaces – kein Platz reserviert |
+| Programme / Fenster | Startmenü-Verknüpfungen, Fensterliste | Programme-Ordner (Finder-Namen), laufende Programme |
+| Autostart | Registry `Run` | LaunchAgent im Benutzerordner |
+| Töne, Sprache | System.Speech | erzeugte WAV über `afplay`, Stimmen über `say` |
+| Installer, Updates | Velopack Setup.exe | Velopack .pkg je Prozessor (`osx-arm64`, `osx-x64`), eigener Update-Kanal |
+
+Einstellungen liegen unter `~/Library/Application Support/MouseScan`. Kürzel auf dem Mac: ⌃⌥P Pause, ⌃⌥S Einstellungen.
+
 ---
 
 ## 10. Bekannte Grenzen & Fahrplan
@@ -346,3 +434,6 @@ Farben weiter.
 | Sprachausgabe | liest Elemente vor | Takt wartet auf Ende der Ansage |
 | Profile | eine Einstellung | Export/Import, mehrere Profile (z. B. Tagesform) |
 | Code-Signatur | keine (SmartScreen-Warnung) | Azure Trusted Signing in `release.yml` aktivieren |
+| Mac: Beglaubigung | ad hoc signiert – Gatekeeper-Hinweis, Erlaubnisse nach Updates evtl. neu | gleichbleibendes Zertifikat (Secrets `MAC_SIGN_P12`), später Apple-Developer-ID + Notarisierung |
+| Mac: Erprobung | nur auf GitHub-Runnern gebaut, noch nicht im Alltag getestet | Test auf echten Macs (Apple Silicon und Intel), Rückmeldungen sammeln |
+| Mac: Gamepad, Platz für die Leiste | fehlen | GameController-Framework; Dock-Hinweis in der Einrichtung |

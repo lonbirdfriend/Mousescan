@@ -1,0 +1,334 @@
+{
+  "id": "qwertz-zeichen",
+  "name": "QWERTZ – Sonderzeichen",
+  "isLayer": true,
+  "description": "Sonderzeichen der QWERTZ-Tastatur. Nach einem Zeichen geht es zurück zu den Buchstaben.",
+  "rows": [
+    {
+      "name": "Satzzeichen",
+      "color": "#0891B2",
+      "keys": [
+        {
+          "chars": [
+            "!"
+          ],
+          "speak": "Ausrufezeichen"
+        },
+        {
+          "chars": [
+            "?"
+          ],
+          "speak": "Fragezeichen"
+        },
+        {
+          "chars": [
+            "."
+          ],
+          "speak": "Punkt"
+        },
+        {
+          "chars": [
+            ","
+          ],
+          "speak": "Komma"
+        },
+        {
+          "chars": [
+            ":"
+          ],
+          "speak": "Doppelpunkt"
+        },
+        {
+          "chars": [
+            ";"
+          ],
+          "speak": "Semikolon"
+        },
+        {
+          "chars": [
+            "-"
+          ],
+          "speak": "Strich"
+        },
+        {
+          "chars": [
+            "_"
+          ],
+          "speak": "Unterstrich"
+        },
+        {
+          "chars": [
+            "'"
+          ],
+          "speak": "Apostroph"
+        },
+        {
+          "chars": [
+            "\""
+          ],
+          "speak": "Anführungszeichen"
+        },
+        {
+          "label": "⌫",
+          "command": "Backspace",
+          "speak": "Löschen",
+          "repeat": true,
+          "width": 3
+        }
+      ]
+    },
+    {
+      "name": "Zeichen",
+      "color": "#16A34A",
+      "indent": 0.5,
+      "keys": [
+        {
+          "chars": [
+            "@"
+          ],
+          "speak": "at"
+        },
+        {
+          "chars": [
+            "€"
+          ],
+          "speak": "Euro"
+        },
+        {
+          "chars": [
+            "#"
+          ],
+          "speak": "Raute"
+        },
+        {
+          "chars": [
+            "&"
+          ],
+          "speak": "und-Zeichen"
+        },
+        {
+          "chars": [
+            "+"
+          ],
+          "speak": "Plus"
+        },
+        {
+          "chars": [
+            "*"
+          ],
+          "speak": "Stern"
+        },
+        {
+          "chars": [
+            "="
+          ],
+          "speak": "gleich"
+        },
+        {
+          "chars": [
+            "/"
+          ],
+          "speak": "Schrägstrich"
+        },
+        {
+          "chars": [
+            "\\"
+          ],
+          "speak": "Backslash"
+        },
+        {
+          "chars": [
+            "|"
+          ],
+          "speak": "senkrechter Strich"
+        },
+        {
+          "chars": [
+            "~"
+          ],
+          "speak": "Tilde"
+        },
+        {
+          "label": "⏎",
+          "command": "Enter",
+          "speak": "Enter",
+          "width": 1.5
+        }
+      ]
+    },
+    {
+      "name": "Klammern",
+      "color": "#EAB308",
+      "indent": 0.75,
+      "keys": [
+        {
+          "chars": [
+            "("
+          ],
+          "speak": "Klammer auf"
+        },
+        {
+          "chars": [
+            ")"
+          ],
+          "speak": "Klammer zu"
+        },
+        {
+          "chars": [
+            "["
+          ],
+          "speak": "eckige Klammer auf"
+        },
+        {
+          "chars": [
+            "]"
+          ],
+          "speak": "eckige Klammer zu"
+        },
+        {
+          "chars": [
+            "{"
+          ],
+          "speak": "geschweifte Klammer auf"
+        },
+        {
+          "chars": [
+            "}"
+          ],
+          "speak": "geschweifte Klammer zu"
+        },
+        {
+          "chars": [
+            "<"
+          ],
+          "speak": "kleiner als"
+        },
+        {
+          "chars": [
+            ">"
+          ],
+          "speak": "größer als"
+        },
+        {
+          "chars": [
+            "^"
+          ],
+          "speak": "Dach"
+        },
+        {
+          "chars": [
+            "°"
+          ],
+          "speak": "Grad"
+        },
+        {
+          "chars": [
+            "%"
+          ],
+          "speak": "Prozent"
+        }
+      ]
+    },
+    {
+      "name": "Weitere",
+      "color": "#DC2626",
+      "indent": 1.5,
+      "keys": [
+        {
+          "chars": [
+            "„"
+          ],
+          "speak": "Anführung unten"
+        },
+        {
+          "chars": [
+            "“"
+          ],
+          "speak": "Anführung oben"
+        },
+        {
+          "chars": [
+            "–"
+          ],
+          "speak": "Gedankenstrich"
+        },
+        {
+          "chars": [
+            "…"
+          ],
+          "speak": "Auslassungspunkte"
+        },
+        {
+          "chars": [
+            "§"
+          ],
+          "speak": "Paragraf"
+        },
+        {
+          "chars": [
+            "$"
+          ],
+          "speak": "Dollar"
+        },
+        {
+          "chars": [
+            "£"
+          ],
+          "speak": "Pfund"
+        },
+        {
+          "chars": [
+            "²"
+          ],
+          "speak": "hoch zwei"
+        },
+        {
+          "chars": [
+            "³"
+          ],
+          "speak": "hoch drei"
+        },
+        {
+          "chars": [
+            "µ"
+          ],
+          "speak": "mikro"
+        }
+      ]
+    },
+    {
+      "name": "Leertaste",
+      "color": "#9333EA",
+      "indent": 1,
+      "keys": [
+        {
+          "label": "ABC",
+          "action": "layer",
+          "layer": "",
+          "speak": "zurück zu den Buchstaben",
+          "width": 2.5
+        },
+        {
+          "label": "◀",
+          "command": "Left",
+          "speak": "nach links",
+          "width": 1.25
+        },
+        {
+          "label": "Leerzeichen",
+          "chars": [
+            " "
+          ],
+          "speak": "Leerzeichen",
+          "width": 6.5
+        },
+        {
+          "label": "▶",
+          "command": "Right",
+          "speak": "nach rechts",
+          "width": 1.25
+        }
+      ]
+    }
+  ]
+}

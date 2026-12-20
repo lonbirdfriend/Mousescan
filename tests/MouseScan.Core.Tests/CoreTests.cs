@@ -159,8 +159,88 @@ public class KeyboardHoldTests
     public void Builtin_layouts_load()
     {
         var layouts = LayoutStore.LoadAll(null);
-        Assert.Equal(2, layouts.Count);
+        Assert.Equal(new[] { "wortampel-abc", "qwertz", "qwertz-zeichen" }, layouts.Select(l => l.Id));
         Assert.Equal(4, layouts[0].Rows.Count);
+        // QWERTZ: Zahlen, drei Buchstabenreihen, Leertaste – jede Zeichentaste genau ein Zeichen
+        var q = layouts[1];
+        Assert.Equal(5, q.Rows.Count);
+        Assert.All(q.Rows.SelectMany(r => r.Keys).Where(k => k.Command == null && k.Action == KeyAction.None), k => Assert.Single(k.Chars));
+        Assert.Equal("qwertzuiopü", string.Concat(q.Rows[1].Keys.Take(11).Select(k => k.Chars[0])));
+        Assert.Contains(q.Rows.SelectMany(r => r.Keys), k => k.Command == KeyCommand.Enter);
+        Assert.Contains(q.Rows.SelectMany(r => r.Keys), k => k.Command == KeyCommand.Backspace);
+        Assert.True(layouts[2].IsLayer);
+    }
+
+    [Fact]
+    public void Qwertz_has_shift_caps_and_a_symbol_layer()
+    {
+        var s = T.Fast(InteractionStyle.Tap);
+        s.Keyboard.Kind = KeyboardKind.Qwertz;
+        var all = LayoutStore.LoadAll(null);
+        var kb = new KeyboardController(s, LayoutStore.For(all, s.Keyboard), new WordPredictor()) { Layers = all };
+        var typed = new List<string>();
+        kb.TypeText += typed.Add;
+        ScanItem Key(int row, string caption) => kb.RootItems().First(i => i.Tag is RowTag t && t.Row == row).Children!().First(i => i.Label == caption);
+
+        Assert.Equal("q", Key(1, "q").Label);                     // klein beschriftet wie am Handy …
+        Key(3, "⇧").Execute!();                                   // ⇧: einmal groß
+        Assert.Equal("Q", Key(1, "Q").Label);                     // … und groß, wenn groß geschrieben wird
+        Assert.Equal("!", Key(0, "!").Label);                     // Ziffern zeigen ihr Umschalt-Zeichen
+        Key(0, "!").Execute!();
+        Key(1, "q").Execute!();                                   // danach wieder klein
+        Key(3, "⇧").Execute!(); Key(3, "⇧ groß").Execute!();      // zweimal: fest
+        Assert.True(kb.CapsLock);
+        Key(1, "Q").Execute!(); Key(1, "W").Execute!();
+        Key(3, "⇪ fest").Execute!();                              // dritter Druck: wieder klein
+        Assert.False(kb.ShiftActive);
+        Assert.Equal(new[] { "!", "q", "Q", "W" }, typed);
+
+        Key(4, "#+=").Execute!();                                 // Sonderzeichen
+        Assert.Equal("qwertz-zeichen", kb.ActiveLayout.Id);
+        Key(1, "@").Execute!();
+        Assert.Equal("@", typed.Last());
+        Assert.Equal("qwertz", kb.ActiveLayout.Id);               // ein Zeichen, dann wieder die Buchstaben
+    }
+
+    [Fact]
+    public void Suggestions_tolerate_one_typo()
+    {
+        var p = new WordPredictor();
+        p.AddBaseWords(new[] { "morgen", "möchte", "machen" });
+        Assert.Contains("morgen", p.Suggest("mrog", 4));          // vertauscht
+        Assert.Contains("möchte", p.Suggest("mpch", 4));          // ein Zeichen daneben
+        Assert.Equal("morgen", p.Suggest("mor", 4)[0]);           // echte Ergänzungen zuerst
+    }
+
+    [Fact]
+    public void Keyboard_kind_picks_the_layout()
+    {
+        var all = LayoutStore.LoadAll(null);
+        var k = new KeyboardSettings { Kind = KeyboardKind.Qwertz, LayoutId = "wortampel-abc" };
+        Assert.Equal("qwertz", LayoutStore.For(all, k).Id);
+        k.Kind = KeyboardKind.Wortampel;
+        Assert.Equal("wortampel-abc", LayoutStore.For(all, k).Id);
+        k.LayoutId = "qwertz";                       // QWERTZ ist keine Wortampel
+        Assert.Equal("wortampel-abc", LayoutStore.For(all, k).Id);
+        Assert.DoesNotContain(LayoutStore.WortampelLayouts(all), l => l.Id.StartsWith("qwertz"));
+    }
+
+    [Fact]
+    public void Qwertz_scans_row_then_key_inside_the_keyboard()
+    {
+        var s = T.Fast();
+        s.Keyboard.Kind = KeyboardKind.Qwertz;
+        var kb = new KeyboardController(s, LayoutStore.For(LayoutStore.LoadAll(null), s.Keyboard), new WordPredictor());
+        var typed = new List<string>();
+        kb.TypeText += typed.Add;
+        var sim = new Sim(kb.Tick);
+        kb.OnDown(sim.At);                                        // Befehle 0–50 · Zahlen 50–150 · Reihe Q 150–250
+        sim.Until(200); kb.OnUp(sim.At);                          // Reihe Q: q 200–300 · w 300–400
+        Assert.Equal(new KeyTag(1, 0), Tag(kb));
+        sim.Until(350); kb.OnDown(sim.At);
+        Assert.Equal(new[] { "w" }, typed);
+        sim.Wait(20); kb.OnUp(sim.At);
+        Assert.False(kb.Nav.IsOpen);                              // zurück zum Anfang
     }
 
     [Fact]
@@ -227,7 +307,7 @@ public class KeyboardHoldTests
     }
 
     [Fact]
-    public void Backspace_repeats_while_held_and_stays_marked_afterwards()
+    public void Backspace_repeats_while_held_and_then_starts_over()
     {
         var (kb, _, cmds, sim) = Create(T.Fast());
         kb.OnDown(sim.At); sim.Until(20); kb.OnUp(sim.At);       // Befehle: ␣ 20–120 · ⌫ 120–220
@@ -237,10 +317,18 @@ public class KeyboardHoldTests
         Assert.Equal(4, cmds.Count);
         kb.OnUp(sim.At);
         Assert.All(cmds, c => Assert.Equal(KeyCommand.Backspace, c));
-        // Markierung bleibt auf ⌫: einfach noch einmal drücken
-        Assert.Equal("⌫ Löschen", kb.Nav.Current!.Current!.Label);
-        sim.Wait(30); kb.OnDown(sim.At); sim.Wait(30); kb.OnUp(sim.At);
-        Assert.Equal(5, cmds.Count);
+        // Wie nach Leerzeichen und jedem Buchstaben: wieder am Anfang
+        Assert.False(kb.Nav.IsOpen);
+    }
+
+    [Fact]
+    public void Backspace_in_a_submenu_stays_marked()
+    {
+        // „Mehr“ → „Wort löschen“ bleibt in der Untermenü-Ebene (dort bleibt alles offen, wie bei Zahlen und Zeichen).
+        var (kb, _, cmds, sim) = Create(T.Fast(InteractionStyle.Tap));
+        var more = kb.RootItems()[0].Children!().First(i => i.Label.Contains("Mehr"));
+        var del = more.Children!().First(i => i.Tag is CommandTag { Item.Command: KeyCommand.DeleteWord });
+        Assert.Equal(AfterAction.Stay, del.After);
     }
 
     [Fact]
@@ -470,6 +558,18 @@ public class KeyboardTapTests
     }
 
     [Fact]
+    public void Backspace_goes_back_to_the_rows()
+    {
+        var (kb, _, cmds, sim) = KeyboardHoldTests.Create(T.Fast(InteractionStyle.Tap));
+        kb.OnDown(sim.At); sim.Until(20); kb.OnUp(sim.At);       // Befehle 0–100
+        sim.Until(50); kb.OnDown(sim.At); sim.Wait(20); kb.OnUp(sim.At);    // Befehle: ␣ 50–150 · ⌫ 150–250
+        sim.Until(200); kb.OnDown(sim.At); sim.Wait(20); kb.OnUp(sim.At);
+        Assert.Equal(new[] { KeyCommand.Backspace }, cmds);
+        Assert.Single(kb.Nav.Levels);                             // wieder ganz oben, wie nach einem Buchstaben
+        Assert.Equal(RowsRootTag.I, kb.Nav.RootTag);
+    }
+
+    [Fact]
     public void End_field_goes_back_one_level()
     {
         var (kb, _, _, sim) = KeyboardHoldTests.Create(T.Fast(InteractionStyle.Tap));
@@ -480,6 +580,197 @@ public class KeyboardTapTests
         kb.OnDown(sim.At); sim.Wait(20); kb.OnUp(sim.At);
         Assert.Single(kb.Nav.Levels);
         Assert.True(kb.Nav.IsOpen);
+    }
+}
+
+/// <summary>Morse-Tastatur: kurz = Punkt, lang = Strich, Pause schreibt, sehr lang = Befehle.</summary>
+public class MorseTests
+{
+    private static (KeyboardController kb, List<string> typed, List<KeyCommand> cmds, Sim sim) Create(
+        InteractionStyle style = InteractionStyle.Wortampel)
+    {
+        var s = T.Fast(style);
+        s.Keyboard.Kind = KeyboardKind.Morse;
+        s.Keyboard.Morse.PauseMs = 300;
+        s.Keyboard.Morse.CommandHoldMs = 400;
+        return KeyboardHoldTests.Create(s);
+    }
+
+    private static void Press(KeyboardController kb, Sim sim, double ms)
+    {
+        kb.OnDown(sim.At); sim.Wait(ms); kb.OnUp(sim.At); sim.Wait(20);
+    }
+
+    [Fact]
+    public void Code_table_is_consistent()
+    {
+        Assert.Equal("a", MorseCode.Lookup(".-"));
+        Assert.Equal("ö", MorseCode.Lookup("---."));
+        Assert.Equal("ß", MorseCode.Lookup("...--.."));
+        Assert.Equal(".-", MorseCode.CodeOf("a"));
+        Assert.True(MorseCode.IsPrefix("...--"));
+        Assert.False(MorseCode.IsPrefix("......"));
+        var tree = MorseCode.Tree(4);
+        Assert.Equal(2 + 4 + 8 + 16, tree.Count);
+        Assert.Equal(26, tree.Count(n => n.Text is { Length: 1 } t && t[0] is >= 'a' and <= 'z'));
+        Assert.Equal("· −", MorseCode.Pretty(".-"));
+    }
+
+    [Fact]
+    public void Short_and_long_presses_and_a_pause_type_a_letter()
+    {
+        var (kb, typed, _, sim) = Create();
+        Press(kb, sim, 20);                                       // ·
+        Assert.Equal(".", kb.Morse.Code);
+        kb.OnDown(sim.At); sim.Wait(60);
+        Assert.Equal(".-", kb.Morse.CodeWithPress(sim.At));      // schon beim Halten: wird ein Strich
+        kb.OnUp(sim.At);
+        Assert.Empty(typed);                                      // erst nach der Pause
+        sim.Wait(310);
+        Assert.Equal(new[] { "a" }, typed);
+        Assert.True(kb.Idle);
+        Assert.False(kb.Nav.IsOpen);
+    }
+
+    [Fact]
+    public void Unknown_code_types_nothing()
+    {
+        var (kb, typed, _, sim) = Create();
+        Code(kb, sim, "--.--");                                   // −−·−− gibt es nicht – sofort verworfen
+        Assert.Empty(typed);
+        Assert.Equal("", kb.Morse.Code);
+        Assert.True(kb.Morse.LastWasUnknown);
+    }
+
+    /// <summary>Gibt einen Code ein (· = 20 ms, − = 60 ms) – ohne die Pause danach.</summary>
+    private static void Code(KeyboardController kb, Sim sim, string code)
+    {
+        foreach (char c in code) Press(kb, sim, c == '.' ? 20 : 60);
+    }
+
+    private static void Letter(KeyboardController kb, Sim sim, string code)
+    {
+        Code(kb, sim, code);
+        sim.Wait(310);
+    }
+
+    [Fact]
+    public void Six_dots_delete_the_last_character()
+    {
+        var (kb, typed, cmds, sim) = Create();
+        Letter(kb, sim, ".-");                                    // a
+        Letter(kb, sim, "......");                                // Irrung
+        Assert.Equal(new[] { "a" }, typed);
+        Assert.Equal(new[] { KeyCommand.Backspace }, cmds);
+        Assert.Equal("", kb.CurrentWord);
+    }
+
+    [Fact]
+    public void A_long_pause_after_a_letter_writes_a_space()
+    {
+        var (kb, typed, _, sim) = Create();
+        kb.Settings.Keyboard.Morse.WordPauseMs = 900;
+        Letter(kb, sim, "....");                                  // h
+        Assert.Equal(new[] { "h" }, typed);
+        Assert.True(kb.Morse.WordPauseProgress(sim.At) > 0);
+        sim.Wait(700);
+        Assert.Equal(new[] { "h", " " }, typed);
+        sim.Wait(3000);                                           // nur einmal
+        Assert.Equal(2, typed.Count);
+    }
+
+    [Fact]
+    public void Suggestions_come_first_when_holding_long()
+    {
+        var p = new WordPredictor();
+        p.AddBaseWords(new[] { "hallo", "haus" });
+        var s = T.Fast();
+        s.Keyboard.Kind = KeyboardKind.Morse;
+        s.Keyboard.WordPrediction = true;
+        s.Keyboard.Morse.PauseMs = 300;
+        s.Keyboard.Morse.CommandHoldMs = 400;
+        var (kb, typed, _, sim) = KeyboardHoldTests.Create(s, p);
+        Letter(kb, sim, "....");                                  // h
+        kb.OnDown(sim.At);
+        sim.Wait(420);                                            // Befehle: der erste Vorschlag leuchtet sofort
+        Assert.Equal("✎ hallo", kb.Nav.Current!.Current!.Label);
+        kb.OnUp(sim.At);
+        Assert.Equal(new[] { "h", "allo " }, typed);
+    }
+
+    [Fact]
+    public void Unknown_words_are_corrected_and_backspace_undoes_it()
+    {
+        var p = new WordPredictor();
+        p.AddBaseWords(new[] { "hallo", "haus", "heute" });
+        var s = T.Fast();
+        s.Keyboard.Kind = KeyboardKind.Morse;
+        var (kb, typed, cmds, _) = KeyboardHoldTests.Create(s, p);
+        foreach (var c in "hetllo") kb.WriteMorse(c.ToString());  // „a“ (·−) zerfiel in „e t“ (· −)
+        kb.MorseSpace();
+        Assert.Equal("hetllo".Length, cmds.Count(c => c == KeyCommand.Backspace));
+        Assert.Equal(new[] { "hallo", " " }, typed.TakeLast(2));
+        Assert.Equal("hetllo → hallo", kb.CorrectionNote);
+
+        cmds.Clear();
+        kb.MorseBackspace();                                      // zurücknehmen
+        Assert.Equal("hallo ".Length, cmds.Count);
+        Assert.Equal("hetllo", typed.Last());
+        Assert.Null(kb.CorrectionNote);
+        Assert.Equal("hetllo", kb.CurrentWord);
+    }
+
+    [Fact]
+    public void Morse_distance_prefers_typical_errors()
+    {
+        var p = new WordPredictor();
+        p.AddBaseWords(new[] { "hallo", "haus", "heute", "tag" });
+        Assert.Equal("hallo", AutoCorrect.Morse(p, "hetllo"));    // Pause zu lang
+        Assert.Equal("haus", AutoCorrect.Morse(p, "hius"));       // Punkt statt Strich
+        Assert.Equal("Tag", AutoCorrect.Morse(p, "Tig"));         // · · statt · −; Großschreibung bleibt
+        Assert.Null(AutoCorrect.Morse(p, "heute"));               // bekannt
+        Assert.Null(AutoCorrect.Morse(p, "xyzzy"));               // nichts Passendes
+    }
+
+    [Fact]
+    public void Holding_long_writes_the_open_letter_and_runs_the_commands()
+    {
+        var (kb, typed, cmds, sim) = Create();
+        Press(kb, sim, 20);                                       // · (e) – noch offen
+        kb.OnDown(sim.At);
+        double start = sim.Now;
+        sim.Wait(400);                                            // lange gehalten: e wird geschrieben, Befehle laufen
+        Assert.Equal(new[] { "e" }, typed);
+        Assert.True(kb.Nav.IsOpen);
+        Assert.Equal(MorseCommandsTag.I, kb.Nav.RootTag);
+        Assert.Equal("␣ Leerzeichen", kb.Nav.Current!.Current!.Label);
+        sim.Wait(150);                                            // ␣ 0–100 · ⌫ 100–200
+        kb.OnUp(sim.At);                                          // Loslassen nimmt ⌫
+        Assert.Equal(new[] { KeyCommand.Backspace }, cmds);
+        Assert.False(kb.Nav.IsOpen);                              // weiter morsen
+        Assert.Equal("", kb.Morse.Code);
+        Press(kb, sim, 60);                                       // − (t)
+        sim.Wait(310);
+        Assert.Equal(new[] { "e", "t" }, typed);
+    }
+
+    [Fact]
+    public void Morse_works_the_same_with_tap_only()
+    {
+        var (kb, typed, _, sim) = Create(InteractionStyle.Tap);
+        Press(kb, sim, 60); Press(kb, sim, 20);                   // − · = n
+        sim.Wait(310);
+        Assert.Equal(new[] { "n" }, typed);
+    }
+
+    [Fact]
+    public void Abort_drops_the_open_code()
+    {
+        var (kb, typed, _, sim) = Create();
+        Press(kb, sim, 20);
+        kb.Abort();
+        sim.Wait(400);
+        Assert.Empty(typed);
     }
 }
 
@@ -1558,8 +1849,8 @@ public class SetupWizardTests
         Assert.Equal("B", w.CandidateName);
         sim.Wait(400);
         w.OnLearned(SwitchSourceKind.Keyboard, 0x42, "B", sim.At);     // dieselbe noch einmal: bestätigt
-        Assert.Equal(SetupStep.Speed, w.Step);
-        Assert.Equal((2, 4), w.Progress);
+        Assert.Equal(SetupStep.TourRule, w.Step);                 // die Einführung beginnt mit der einen Regel
+        Assert.Equal((2, 10), w.Progress);
         Assert.Equal(0x42, w.Settings.Switch.VirtualKey);
         Assert.Equal("B", w.Settings.Switch.DisplayName);
         Assert.DoesNotContain(w.Options, o => o.Id == "cancel");  // Ersteinrichtung: kein Abbrechen
@@ -1571,30 +1862,89 @@ public class SetupWizardTests
         var (w, sim) = Create(switchKnown: false);
         w.OnLearned(SwitchSourceKind.Keyboard, 0x41, "A", sim.At);
         sim.Wait(400);
-        w.OnLearned(SwitchSourceKind.Keyboard, 0x41, "A", sim.At);     // Grundtempo ab 0,4 s
+        w.OnLearned(SwitchSourceKind.Keyboard, 0x41, "A", sim.At);     // Einführung ab 0,4 s
+        Assert.Equal(SetupStep.TourRule, w.Step);
         sim.Until(1400);
-        Assert.Equal("slow", Id(w));                              // Langsam 0,4–3,9 s
-        sim.Until(4400);
-        Assert.Equal("medium", Id(w));                            // Mittel 3,9–5,9 s
+        Assert.Equal("next", Id(w));                              // „Verstanden – weiter“ steht vorn
+        w.OnPress(sim.At);
+        Assert.Equal(SetupStep.Speed, w.Step);                    // Grundtempo ab 1,4 s
+        sim.Until(2400);
+        Assert.Equal("slow", Id(w));                              // Langsam 1,4–4,9 s
+        sim.Until(5400);
+        Assert.Equal("medium", Id(w));                            // Mittel 4,9–6,9 s
         w.OnPress(sim.At);
         Assert.Equal(SetupStep.Style, w.Step);
         Assert.Equal(1000, w.Settings.Timing.StepMs);
-        sim.Until(8400);                                          // Halten 4,4–7,9 s · Nur Tippen 7,9–9,9 s
+        sim.Until(9400);                                          // Halten 5,4–8,9 s · Nur Tippen 8,9–10,9 s
         Assert.Equal("tap", Id(w));
         w.OnPress(sim.At);
+        Assert.Equal(SetupStep.TourClick, w.Step);
+        // Jede Seite der Einführung: das erste Feld leuchtet zuerst – ein Druck nimmt die Empfehlung.
+        foreach (var (step, first) in new[]
+        {
+            (SetupStep.TourClick, "after"), (SetupStep.TourScroll, "next"), (SetupStep.TourWrite, "Wortampel"),
+            (SetupStep.TourWords, "words-on"), (SetupStep.TourHide, "next"),
+        })
+        {
+            Assert.Equal(step, w.Step);
+            Assert.True(w.IsTour);
+            sim.Wait(1000);
+            Assert.Equal(first, Id(w));
+            w.OnPress(sim.At);
+        }
         Assert.Equal(SetupStep.Autostart, w.Step);
-        sim.Until(9400);
+        sim.Wait(1000);
         Assert.Equal("yes", Id(w));
         w.OnPress(sim.At);
         Assert.Equal(SetupStep.Done, w.Step);
         Assert.Equal(SetupResult.Open, w.Result);
-        sim.Until(10400);
+        sim.Wait(1000);
         Assert.Equal("go", Id(w));
         w.OnPress(sim.At);
         Assert.Equal(SetupResult.Finished, w.Result);
         Assert.Equal(InteractionStyle.Tap, w.Settings.Timing.Style);
+        Assert.True(w.Settings.Mouse.ClickChoice);
+        Assert.Equal(KeyboardKind.Wortampel, w.Settings.Keyboard.Kind);
+        Assert.True(w.Settings.Keyboard.WordPrediction);
         Assert.True(w.Settings.General.Autostart);
         Assert.True(w.Settings.General.FirstRunDone);
+    }
+
+    [Fact]
+    public void Tour_pages_set_the_important_options_and_go_back()
+    {
+        var (w, sim) = Create(switchKnown: false);
+        w.OnLearned(SwitchSourceKind.Keyboard, 0x41, "A", sim.At);
+        w.OnLearned(SwitchSourceKind.Keyboard, 0x41, "A", sim.At);
+        Pick(w, sim, "again");                                    // die Regel noch einmal zeigen
+        Assert.Equal(SetupStep.TourRule, w.Step);
+        Pick(w, sim, "next");
+        Pick(w, sim, "slow");
+        Pick(w, sim, "hold");
+        Pick(w, sim, "before");                                   // Klickart vorher wählen
+        Assert.False(w.Settings.Mouse.ClickChoice);
+        Pick(w, sim, "next");
+        Pick(w, sim, "Morse");
+        Assert.Equal(KeyboardKind.Morse, w.Settings.Keyboard.Kind);
+        Pick(w, sim, "back");                                     // zurück zur Tastaturwahl
+        Assert.Equal(SetupStep.TourWrite, w.Step);
+        Assert.Contains(w.Options, o => o.Id == "Morse" && o.Current);
+        Pick(w, sim, "Qwertz");
+        Pick(w, sim, "words-off");
+        Assert.False(w.Settings.Keyboard.WordPrediction);
+        Assert.Equal(SetupStep.TourHide, w.Step);
+        Assert.Equal((9, 10), w.Progress);
+    }
+
+    [Fact]
+    public void Tour_can_be_started_again_from_the_overview()
+    {
+        var (w, sim) = Create(switchKnown: true);
+        Pick(w, sim, "tour");
+        Assert.Equal(SetupStep.TourRule, w.Step);
+        Assert.NotEqual((0, 0), w.Progress);
+        for (int i = 0; i < 9 && w.Step != SetupStep.Done; i++) w.Choose(0, sim.At);
+        Assert.Equal(SetupStep.Done, w.Step);
     }
 
     [Fact]
@@ -1603,6 +1953,7 @@ public class SetupWizardTests
         var (w, sim) = Create(switchKnown: false);
         w.OnLearned(SwitchSourceKind.Keyboard, 0x41, "A", sim.At);
         w.OnLearned(SwitchSourceKind.Keyboard, 0x41, "A", sim.At);
+        Pick(w, sim, "next");
         Pick(w, sim, "slow");
         Pick(w, sim, "back");                                     // Bedienung → zurück zum Grundtempo
         Assert.Equal(SetupStep.Speed, w.Step);
@@ -1612,8 +1963,10 @@ public class SetupWizardTests
         w.OnLearned(SwitchSourceKind.Keyboard, 0x20, "Leertaste", sim.At);
         Assert.NotEqual("", w.SwitchWarning);                     // Leertaste wird überall abgefangen
         w.OnLearned(SwitchSourceKind.Keyboard, 0x20, "Leertaste", sim.At);
+        Pick(w, sim, "next");
         Pick(w, sim, "fast");
         Pick(w, sim, "hold");
+        foreach (var id in new[] { "after", "next", "Wortampel", "words-on", "next" }) Pick(w, sim, id);
         Pick(w, sim, "no");
         Assert.Equal(SetupStep.Done, w.Step);
         Pick(w, sim, "customize");
@@ -1630,8 +1983,8 @@ public class SetupWizardTests
     {
         var (w, sim) = Create(switchKnown: true);
         Assert.Equal(SetupStep.Hub, w.Step);
-        int n = w.Options.Count;                                  // Tempo · Menüs · Bedienung · Klicken · Autostart · Taster · Fertig · Abbrechen
-        Assert.Equal(8, n);
+        int n = w.Options.Count;                                  // Tempo · Menüs · Bedienung · Klicken · Schreiben · Einführung · Autostart · Taster · Fertig · Abbrechen
+        Assert.Equal(10, n);
         sim.Until(3500 + (n - 1) * 2000 + 500);                   // eine ganze Runde später: wieder vorn
         Assert.Equal("tempo", Id(w));
 
@@ -1781,6 +2134,18 @@ public class SetupWizardTests
         Pick(w, sim, "choice");
         Assert.False(w.Settings.Mouse.ClickChoice);
     }
+
+    [Fact]
+    public void Keyboard_kind_is_chosen_with_the_switch()
+    {
+        var (w, sim) = Create(switchKnown: true);
+        Pick(w, sim, "keyboard");
+        Assert.Equal(SetupStep.KeyboardKind, w.Step);
+        Pick(w, sim, "Morse");
+        Assert.Equal(KeyboardKind.Morse, w.Settings.Keyboard.Kind);
+        Assert.Equal(SetupStep.Hub, w.Step);
+        Assert.Contains(w.Options, o => o.Id == "keyboard" && o.Text.Contains("Morse"));
+    }
 }
 
 public class SettingsTests
@@ -1890,6 +2255,17 @@ public class SettingsTests
         var c = s.Clone();
         Assert.Equal(InteractionStyle.Tap, c.Timing.Style);
         Assert.Equal(7, c.Mouse.ScrollNotches);
+    }
+
+    [Fact]
+    public void Old_frequency_layout_becomes_the_abc_layout()
+    {
+        var s = new AppSettings();
+        s.Keyboard.LayoutId = "wortampel-haeufigkeit";
+        s.Normalize();
+        Assert.Equal("wortampel-abc", s.Keyboard.LayoutId);
+        Assert.Equal(KeyboardKind.Wortampel, s.Keyboard.Kind);
+        Assert.True(s.Keyboard.Morse.CommandHoldMs >= s.Timing.TapMaxMs + 500);
     }
 
     [Fact]

@@ -346,9 +346,10 @@ public sealed class ScanNavigator
         // Die Aktion hat den Navigator selbst geschlossen oder neu geöffnet (Moduswechsel, Linien-Scan) → fertig.
         if (gen != _generation) return;
 
-        // Wiederholbare Felder: Markierung bleibt danach auf dem Feld, erneutes Drücken wiederholt.
-        var after = item.Repeat ? AfterAction.Stay : item.After;
-        int stayAt = item.Repeat ? idx : -1;
+        // Wiederholbare Felder: Markierung bleibt danach auf dem Feld, erneutes Drücken wiederholt. Ausnahme: Felder,
+        // nach denen es am Anfang weitergeht (Löschen beim Schreiben) – dort wie nach jedem Buchstaben.
+        var after = item.Repeat && item.After != AfterAction.Root ? AfterAction.Stay : item.After;
+        int stayAt = after == AfterAction.Stay && item.Repeat ? idx : -1;
 
         if (edgeDown)
         {

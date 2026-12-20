@@ -128,6 +128,19 @@ internal sealed class DockWindow : Window
         if (_stepBar != null && _stepHost != null)
             _stepBar.Width = Math.Max(0, _stepHost.ActualWidth - 12) * nav.StepProgress(st.Now);
 
+        // Morse: Pause bis zum Schreiben bzw. Halten bis zu den Befehlen
+        if (_morseBar != null && _morseBarHost != null && _morseBarText != null)
+        {
+            var m = app.Keyboard.Morse;
+            double cmd = m.CommandProgress(st.Now), pause = m.PauseProgress(st.Now), word = m.WordPauseProgress(st.Now);
+            _morseBar.Width = Math.Max(0, _morseBarHost.ActualWidth - 4) * (m.Pressing ? cmd : m.Code.Length > 0 ? pause : word);
+            _morseBar.Background = m.Pressing ? _t.Back : m.Code.Length > 0 ? Ui.Brush(MorseDot) : Ui.Brush(WordColor);
+            _morseBarText.Text = m.Pressing
+                ? cmd > 0 ? "weiter halten: Vorschläge und Befehle" : ""
+                : m.Code.Length > 0 ? "Pause schreibt den Buchstaben"
+                : word > 0 ? "weiter Pause: Leerzeichen" : "";
+        }
+
         // Linien-Scan: Wechsel „loslassen = abbrechen“ sofort zeigen
         bool cancels = app.Mode == AppMode.Desktop && app.Desktop.FineCancels(st.Now);
         if (cancels != _fineCancelShown && _stepText != null)
@@ -147,6 +160,9 @@ internal sealed class DockWindow : Window
         _stepHost = null;
         _stepText = null;
         _stepSmall = null;
+        _morseBar = null;
+        _morseBarHost = null;
+        _morseBarText = null;
         _fineCancelShown = false;
         _holdStyle = s.Timing.Style == InteractionStyle.Wortampel;
         _body.Children.Clear();
@@ -158,7 +174,7 @@ internal sealed class DockWindow : Window
         RenderNeutral(nav, st.Paused || app.Mode == AppMode.Sleep, choice ? "✕ nicht klicken" : null);
         _title.Text = st.Paused ? "Pausiert" : app.Mode switch
         {
-            AppMode.Keyboard => "Schreiben",
+            AppMode.Keyboard => app.Keyboard.IsMorse ? "Morsen" : "Schreiben",
             AppMode.Sleep => "Ausgeblendet",
             _ when choice => "Wie klicken?",
             _ => app.Desktop.PendingClick switch
@@ -181,7 +197,7 @@ internal sealed class DockWindow : Window
         _preview.Visibility = kb ? Visibility.Visible : Visibility.Collapsed;
         _previewText.Text = string.IsNullOrEmpty(st.Preview) ? "…" : st.Preview + "▌";
 
-        if (kb) RenderKeyboard(app.Keyboard, s);
+        if (kb) RenderKeyboard(app.Keyboard, s, st.Now);
         else if (app.Mode == AppMode.Desktop && !st.Paused) RenderDesktop(nav, app.Desktop);
     }
 
@@ -211,6 +227,8 @@ internal sealed class DockWindow : Window
         bool choice = app.Mode == AppMode.Desktop && app.Desktop.Phase == DesktopPhase.Choice;
         if (app.Mode == AppMode.Desktop && app.Desktop.Phase is not (DesktopPhase.Idle or DesktopPhase.Menu or DesktopPhase.Choice))
             return "";   // steht groß in der Leiste
+        if (!nav.IsOpen && app.Mode == AppMode.Keyboard && app.Keyboard.IsMorse)
+            return $"Kurz: ·   lang: −   ·   Pause schreibt   ·   {s.Keyboard.Morse.CommandHoldMs / 1000.0:0.#} s halten: Wörter und Befehle";
         if (!nav.IsOpen)
             return app.Mode == AppMode.Keyboard
                 ? hold ? "Halten: die Zeilen laufen – loslassen nimmt  ·  kurz tippen: Befehle" : "Drücken startet – drücken nimmt, was leuchtet"
@@ -329,10 +347,16 @@ internal sealed class DockWindow : Window
 
     private const string CommandColor = "#64748B", WordColor = "#2563EB";
 
-    private void RenderKeyboard(KeyboardController kb, AppSettings s)
+    private void RenderKeyboard(KeyboardController kb, AppSettings s, TimeSpan now)
     {
         var nav = kb.Nav;
         var levels = nav.Levels;
+        if (kb.IsMorse)
+        {
+            if (nav.IsOpen) RenderTiles(nav);
+            else RenderMorse(kb, s, now);
+            return;
+        }
         bool commands = levels.Count >= 2 && levels[1].Owner?.Tag is CommandsRowTag;
         if (commands) { RenderTiles(nav); return; }
 
@@ -349,7 +373,12 @@ internal sealed class DockWindow : Window
         // In der Tasten-/Buchstabenebene wächst die gewählte Zeile, die anderen werden schmal.
         var bands = new List<(object Tag, double Weight)> { (CommandsRowTag.I, inRow ? 0.4 : 0.62) };
         if (wordsBand) bands.Add((SuggestionsRowTag.I, inRow ? (Equals(selRow, SuggestionsRowTag.I) ? 2.0 : 0.45) : 0.9));
-        for (int r = 0; r < kb.Layout.Rows.Count; r++)
+        var layout = kb.ActiveLayout;
+        bool shaped = layout.KeyboardShape;
+        // Ampelfarben nur bei der Wortampel; QWERTZ hat eigene Reihenfarben (farbenblind-sicher auf Wunsch).
+        bool ampel = s.Keyboard.Kind == KeyboardKind.Wortampel && !shaped;
+        double maxUnits = shaped ? layout.Rows.Max(r => r.Units) : 0;
+        for (int r = 0; r < layout.Rows.Count; r++)
             bands.Add((new RowTag(r), inRow ? (Equals(selRow, new RowTag(r)) ? 2.4 : 0.5) : 1.0));
 
         double bodyH = Math.Max(120, ActualHeight - HeaderDip - 14);
@@ -367,10 +396,11 @@ internal sealed class DockWindow : Window
 
             if (tag is RowTag t)
             {
-                var lr = kb.Layout.Rows[t.Row];
-                string color = Theme.RowColor(s, t.Row, lr.Color);
-                band = Band(color, Theme.RowShape(t.Row), isHi || isSel, opacity, bandH);
-                var content = (UniformGrid)band.Children[1];
+                var lr = layout.Rows[t.Row];
+                string color = Theme.RowColor(s, t.Row, lr.Color, ampel);
+                band = Band(color, Theme.RowShape(t.Row), isHi || isSel, opacity, bandH, shaped ? 100 : null);
+                Panel content = (UniformGrid)band.Children[1];
+                if (shaped) content = KeyGrid(band, lr, maxUnits);
                 double keyFont = Math.Clamp(bandH * 0.5, 12, 72);
                 double charFont = Math.Clamp(bandH * 0.62, 18, 110);
                 for (int k = 0; k < lr.Keys.Count; k++)
@@ -378,8 +408,10 @@ internal sealed class DockWindow : Window
                     var keyTag = new KeyTag(t.Row, k);
                     UIElement card = Equals(selKey, keyTag)
                         ? CharsCard(kb, lr.Keys[k], t.Row, k, color, charHi, charFont)
-                        : Card(KeyLabel(kb, lr.Keys[k]), lr.Keys[k].Number, color, Equals(keyHi, keyTag), keyFont);
+                        : Card(kb.KeyCaption(lr.Keys[k]), lr.Keys[k].Number, color, Equals(keyHi, keyTag), keyFont,
+                            active: lr.Keys[k].Action == KeyAction.Shift && kb.ShiftActive);
                     if (selKey != null && !Equals(selKey, keyTag)) card.Opacity = 0.35;   // Buchstabenebene: Rest zurücknehmen
+                    if (shaped) Grid.SetColumn(card, k + (lr.Indent > 0 ? 1 : 0));
                     content.Children.Add(card);
                 }
             }
@@ -413,15 +445,29 @@ internal sealed class DockWindow : Window
         }
     }
 
-    private string KeyLabel(KeyboardController kb, LayoutKey key) =>
-        !string.IsNullOrEmpty(key.Label) ? key.Label : string.Join("  ", key.Chars.Select(kb.LabelChar));
+    /// <summary>
+    /// Tasten wie auf der Computertastatur: jede so breit wie angegeben (⌫, Enter, Leertaste), Reihen eingerückt.
+    /// Alle Reihen teilen dieselbe Einheit, damit die Tasten bündig übereinander stehen.
+    /// </summary>
+    private static Grid KeyGrid(Grid band, LayoutRow row, double maxUnits)
+    {
+        var grid = new Grid();
+        if (row.Indent > 0) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(row.Indent, GridUnitType.Star) });
+        foreach (var k in row.Keys) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(k.Width, GridUnitType.Star) });
+        double rest = maxUnits - row.Units;
+        if (rest > 0.01) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(rest, GridUnitType.Star) });
+        Grid.SetColumn(grid, 1);
+        band.Children.RemoveAt(1);
+        band.Children.Insert(1, grid);
+        return grid;
+    }
 
     /// <summary>Ein Band: links das Ampel-Licht (Farbe + Form), rechts die Tasten.</summary>
-    private Grid Band(string color, string shape, bool active, double opacity, double height)
+    private Grid Band(string color, string shape, bool active, double opacity, double height, double? lightColumn = null)
     {
         var band = new Grid { Opacity = opacity, Margin = new Thickness(0, 2, 0, 2) };
         double d = Math.Clamp(height - 10, 24, 84);
-        band.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(d + 16) });
+        band.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(lightColumn ?? d + 16) });
         band.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         var light = new Grid { Width = d, Height = d, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
@@ -487,6 +533,212 @@ internal sealed class DockWindow : Window
         _body.Children.Add(grid);
     }
 
+    // ================================================================== Schreib-Modus: Morse
+
+    // Wie die Lämpchen des Spielzeugs: Punkte leuchten grün, Striche rot.
+    private const string MorseDot = "#16A34A", MorseDash = "#DC2626";
+    private const int MorseDepth = 4;
+    private Border? _morseBar;
+    private FrameworkElement? _morseBarHost;
+    private TextBlock? _morseBarText;
+
+    /// <summary>
+    /// Morse-Tastatur: links der große Kasten „was wird es“, in der Mitte der Morsebaum (Kreis = Punkt, Kasten = Strich,
+    /// der eingegebene Weg leuchtet), rechts die Wortvorschläge.
+    /// </summary>
+    private void RenderMorse(KeyboardController kb, AppSettings s, TimeSpan now)
+    {
+        var m = kb.Morse;
+        string code = m.CodeWithPress(now);
+        double bodyH = Math.Max(120, ActualHeight - HeaderDip - 14);
+        double width = Math.Max(600, ActualWidth - 24);
+
+        _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2.1, GridUnitType.Star) });
+        _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6.4, GridUnitType.Star) });
+        _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2.1, GridUnitType.Star) });
+        double treeW = width * 6.4 / 10.6;
+
+        // ---- links: was gerade entsteht
+        var cur = new Grid { Margin = new Thickness(3) };
+        cur.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        cur.RowDefinitions.Add(new RowDefinition { Height = new GridLength(0.42, GridUnitType.Star) });
+        cur.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        string? letter = code.Length == 0 ? null : MorseCode.Lookup(code);
+        string last = m.LastWritten == " " ? "␣" : m.LastWritten;
+        string big = code.Length == 0 ? (last.Length > 0 ? kb.LabelChar(last) : "·−")
+            : letter != null ? kb.LabelChar(letter) : MorseCode.IsPrefix(code) ? "…" : "?";
+        var bigText = new TextBlock
+        {
+            Text = big, FontSize = Math.Clamp(bodyH * 0.42, 24, 140), FontWeight = FontWeights.Bold,
+            Foreground = code.Length == 0 ? _t.TextDim : _t.HiText,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        };
+        var bigBox = new Border
+        {
+            CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(code.Length == 0 ? 1 : 4),
+            Background = code.Length == 0 ? _t.Surface : _t.HiFill, BorderBrush = code.Length == 0 ? _t.Border : _t.HiInner,
+            Child = new Viewbox { StretchDirection = StretchDirection.DownOnly, Child = bigText, Margin = new Thickness(6) },
+        };
+        cur.Children.Add(bigBox);
+        var codeText = new TextBlock
+        {
+            Text = code.Length == 0
+                ? kb.CorrectionNote is { } fix ? $"korrigiert: {fix}  ·  Löschen = zurück"
+                : m.LastWasUnknown ? "unbekannt – nichts geschrieben"
+                : last == "⌫" ? "gelöscht" : last.Length > 0 ? "zuletzt geschrieben" : "noch nichts"
+                : MorseCode.IsError(code) ? MorseCode.Pretty(code) + "  = löschen" : MorseCode.Pretty(code),
+            FontSize = Math.Clamp(bodyH * 0.14, 12, 44), FontWeight = FontWeights.Bold,
+            Foreground = code.Length == 0 ? _t.TextDim : _t.Text, HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var codeBox = new Viewbox { StretchDirection = StretchDirection.DownOnly, Child = codeText, Margin = new Thickness(2, 4, 2, 0) };
+        Grid.SetRow(codeBox, 1);
+        cur.Children.Add(codeBox);
+        var barHost = new Grid { Height = 26, Margin = new Thickness(0, 2, 0, 0) };
+        var bar = new Border { Height = 8, Width = 0, CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        var barText = new TextBlock { FontSize = 13, Foreground = _t.TextDim, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center };
+        barHost.Children.Add(new Border { Height = 8, CornerRadius = new CornerRadius(4), Background = _t.SurfaceAlt, VerticalAlignment = VerticalAlignment.Top });
+        barHost.Children.Add(bar);
+        barHost.Children.Add(barText);
+        Grid.SetRow(barHost, 2);
+        cur.Children.Add(barHost);
+        _morseBar = bar;
+        _morseBarHost = barHost;
+        _morseBarText = barText;
+        _body.Children.Add(cur);
+
+        // ---- Mitte: der Baum
+        var tree = MorseTree(kb, code, treeW, bodyH);
+        Grid.SetColumn(tree, 1);
+        _body.Children.Add(tree);
+
+        // ---- rechts: Wörter und was über den Baum hinausgeht
+        var right = new Grid { Margin = new Thickness(3) };
+        var deeper = code.Length >= MorseDepth - 1
+            ? MorseCode.Tree(MorseCode.MaxLength).Where(n => n.Text != null && n.Code.Length > MorseDepth && n.Code.StartsWith(code, StringComparison.Ordinal)).Take(6).ToList()
+            : new List<(string Code, string? Text)>();
+        var lines = new List<(string Text, bool Strong)>();
+        if (deeper.Count > 0)
+        {
+            lines.Add(("weiter:", false));
+            lines.AddRange(deeper.Select(d => ($"{kb.LabelChar(d.Text!)}   {MorseCode.Pretty(d.Code)}", true)));
+        }
+        else if (s.Keyboard.WordPrediction && !kb.PrivateField)
+        {
+            var words = kb.Suggestions.Take(KeyboardController.MorseSuggestionCount).ToList();
+            lines.Add((words.Count > 0 ? "Lange halten – sofort loslassen nimmt ①:" : "Wörter: noch keine", false));
+            lines.AddRange(words.Select((w, i) => ($"{"①②③"[i]}  {w}", true)));
+        }
+        lines.Add(("danach  ␣ Leerzeichen · ⌫ · ⏎ · Zeichen …", false));
+        lines.Add(("· · · · · ·  löscht das letzte Zeichen", false));
+        var stack = new UniformGrid { Columns = 1, Rows = lines.Count };
+        foreach (var (text, strong) in lines)
+            stack.Children.Add(new Viewbox
+            {
+                StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left,
+                Child = new TextBlock
+                {
+                    Text = text, FontSize = strong ? Math.Clamp(bodyH / lines.Count * 0.6, 12, 34) : Math.Clamp(bodyH / lines.Count * 0.45, 11, 20),
+                    FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal, Foreground = strong ? _t.Text : _t.TextDim,
+                },
+            });
+        right.Children.Add(new Border
+        {
+            CornerRadius = new CornerRadius(14), Background = _t.Surface, BorderBrush = _t.Border, BorderThickness = new Thickness(1),
+            Padding = new Thickness(12, 6, 12, 6), Child = stack,
+        });
+        Grid.SetColumn(right, 2);
+        _body.Children.Add(right);
+    }
+
+    /// <summary>Der Morsebaum: oben die Wurzel, jede Ebene ein Zeichen mehr – links Punkt, rechts Strich.</summary>
+    private FrameworkElement MorseTree(KeyboardController kb, string code, double w, double h)
+    {
+        var canvas = new Canvas { Width = w, Height = h, ClipToBounds = false };
+        double top = Math.Min(30, h * 0.12);
+        double gap = (h - top - 6) / (MorseDepth + 0.15);
+        double Y(int d) => top + (d - 0.5) * gap + gap * 0.5;
+        double X(int d, int i) => (i + 0.5) / (1 << d) * w;
+        double NodeH(int d) => Math.Min(gap * 0.74, Math.Min(64, w / (1 << d) * 0.62));
+
+        // Wurzel mit „Antenne“ wie beim Spielzeug
+        double rootY = top * 0.5 + 2;
+        bool started = code.Length > 0;
+        canvas.Children.Add(new Line { X1 = w / 2, Y1 = 0, X2 = w / 2, Y2 = rootY, Stroke = _t.TextDim, StrokeThickness = 3 });
+        var root = new Ellipse { Width = 14, Height = 14, Fill = started ? _t.HiFill : _t.TextDim, Stroke = _t.HiInner, StrokeThickness = started ? 2 : 0 };
+        Canvas.SetLeft(root, w / 2 - 7); Canvas.SetTop(root, rootY - 7);
+
+        var nodes = MorseCode.Tree(MorseDepth);
+        // erst alle Äste, dann die Knoten darüber
+        foreach (var (c, _) in nodes)
+        {
+            int d = c.Length, i = Index(c);
+            double px = d == 1 ? w / 2 : X(d - 1, i >> 1), py = d == 1 ? rootY : Y(d - 1);
+            bool onPath = code.StartsWith(c, StringComparison.Ordinal);
+            canvas.Children.Add(new Line
+            {
+                X1 = px, Y1 = py, X2 = X(d, i), Y2 = Y(d),
+                Stroke = onPath ? Ui.Brush(c[^1] == MorseCode.Dot ? MorseDot : MorseDash) : _t.Border,
+                StrokeThickness = onPath ? 5 : 2,
+            });
+        }
+        canvas.Children.Add(root);
+
+        foreach (var (c, text) in nodes)
+        {
+            int d = c.Length, i = Index(c);
+            bool dot = c[^1] == MorseCode.Dot;
+            bool onPath = code.StartsWith(c, StringComparison.Ordinal);
+            bool current = c == code;
+            // Was als Nächstes erreichbar ist, bleibt deutlich – der Rest tritt zurück.
+            bool next = c.Length == code.Length + 1 && c.StartsWith(code, StringComparison.Ordinal);
+            double nh = NodeH(d) * (text == null ? 0.55 : 1);
+            double nw = dot ? nh : nh * 1.55;
+            string led = dot ? MorseDot : MorseDash;
+
+            Shape shape = dot ? new Ellipse() : new Rectangle { RadiusX = nh * 0.18, RadiusY = nh * 0.18 };
+            shape.Width = nw;
+            shape.Height = nh;
+            shape.Fill = current ? _t.HiFill : onPath ? Ui.Brush(led) : _t.Surface;
+            shape.Stroke = current ? _t.HiInner : onPath || next ? Ui.Brush(led) : _t.Border;
+            shape.StrokeThickness = current ? 5 : onPath || next ? 3 : 1.5;
+            var host = new Grid { Width = nw, Height = nh, Opacity = started && !onPath && !next ? 0.4 : 1 };
+            host.Children.Add(shape);
+            if (text != null)
+                host.Children.Add(new Viewbox
+                {
+                    Margin = new Thickness(nh * 0.14), StretchDirection = StretchDirection.DownOnly,
+                    Child = new TextBlock
+                    {
+                        Text = kb.LabelChar(text), FontSize = nh * 0.62, FontWeight = FontWeights.Bold,
+                        Foreground = current ? _t.HiText : onPath ? Ui.ContrastText(led) : _t.Text,
+                    },
+                });
+            if (current)
+            {
+                // Doppelrahmen wie bei jeder Markierung
+                var ring = new Border
+                {
+                    BorderBrush = _t.HiOuter, BorderThickness = new Thickness(3),
+                    CornerRadius = new CornerRadius(dot ? nh : nh * 0.3), Margin = new Thickness(-5),
+                };
+                host.Children.Insert(0, ring);
+            }
+            Canvas.SetLeft(host, X(d, i) - nw / 2);
+            Canvas.SetTop(host, Y(d) - nh / 2);
+            canvas.Children.Add(host);
+        }
+        return new Viewbox { Child = canvas, StretchDirection = StretchDirection.DownOnly, Margin = new Thickness(4, 0, 4, 0) };
+    }
+
+    /// <summary>Position eines Codes in seiner Ebene: Punkt = 0, Strich = 1, von links gelesen.</summary>
+    private static int Index(string code)
+    {
+        int i = 0;
+        foreach (char ch in code) i = (i << 1) | (ch == MorseCode.Dash ? 1 : 0);
+        return i;
+    }
+
     // ================================================================== Bausteine
 
     /// <summary>
@@ -494,7 +746,7 @@ internal sealed class DockWindow : Window
     /// Markiert: weiße Fläche, schwarze Schrift, schwarz-weißer Doppelrahmen, Ablaufbalken unten.
     /// </summary>
     private Border Card(string text, string? badge, string? accentColor, bool hi, double fontSize,
-        bool dim = false, bool accentStripe = true, bool tight = false)
+        bool dim = false, bool accentStripe = true, bool tight = false, bool active = false)
     {
         var grid = new Grid();
         grid.Children.Add(new Viewbox
@@ -524,7 +776,8 @@ internal sealed class DockWindow : Window
 
         var inner = new Border
         {
-            Background = hi ? _t.HiFill : dim ? Brushes.Transparent : _t.Surface,
+            // „Eingerastet“ (⇧ an): Fläche in der Akzentfarbe – so sieht man, dass groß geschrieben wird.
+            Background = hi ? _t.HiFill : active && accentColor != null ? Ui.Brush(accentColor) : dim ? Brushes.Transparent : _t.Surface,
             BorderBrush = hi ? _t.HiInner : _t.Border,
             BorderThickness = new Thickness(hi ? (tight ? 3 : 4) : 1),
             CornerRadius = new CornerRadius(11),

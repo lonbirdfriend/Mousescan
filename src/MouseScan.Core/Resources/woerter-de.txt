@@ -210,3 +210,19 @@ raten geraten warnen gewarnt informieren informiert melden gemeldet mitteilen mi
 besprechen besprochen diskutieren erfahren verraten zeigen beweisen prüfen geprüft messen gemessen
 wiegen zählen gezählt rechnen gerechnet sparen gespart leihen geliehen tauschen teilen geteilt
 sammeln gesammelt aufheben wegwerfen putzen geputzt wischen saugen spülen aufhängen bügeln
+
+# --- weitere Formen – stehen hinten, damit die Grundformen vorn bleiben (gebeugt, Vergangenheit, Mehrzahl)
+sei seiner diesem ihren ihrer ihrem ihres seinen seinem sowie warst hattet werde wirst werdet wurdest
+konnte konntest konnten musste musstest mussten müssten wolltest wollten sollt durfte durften dürfte magst
+mögen mögt mochte mochten möchtet ging gingen kam kamen machte machten sage sagten gab gaben nahm nahmen
+sah sahen wisst wussten fand fanden dachte dachten glaubte geglaubt brauchte gebraucht heiße heißen hieß
+lasse ließ stand gestanden lag gelegen saß gesessen blieb fuhr lief sprach schrieb las aß trank schlief
+half rief wartete arbeitete spielte lernte fragte antwortete geantwortet hörte kaufte zeigte suchte brachte
+halte hältst hielt beginne beginnst begann verstand erkläre erklärst erklärte erzählte freute liebte fühlte
+wohnte gewohnt lebte gelebt kannte gefiel schicke schickst schickt schickte rein raus rauf runter rüber
+bekam versuchte benutze benutzte klicke klickst klickt klickte geklickt tippe tippst tippt drucke druckt
+gedruckt speichere speichert gespeichert meinem meiner meines deinen deinem deiner unser unsere unseren
+unserem euer eure keinen keinem keiner diesen jedem welchen allen aller beiden mancher vieles schönen
+großen kleinen neuen alten älter langen langer länger kurze kurzen schneller langsamer wichtige wichtigen
+richtige falsche nächsten letzten ersten zweiten Tagen Jahren Probleme Hause Termine sorry schade sonst
+bisschen

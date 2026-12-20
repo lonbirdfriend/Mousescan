@@ -28,7 +28,7 @@ public static class CommandMenu
 
     public static readonly IReadOnlyList<MenuItem> Symbols = new List<MenuItem>
     {
-        T("@", "at"), T(":", "Doppelpunkt"), T("/", "Schrägstrich"), T("_", "Unterstrich"), T("€", "Euro"),
+        T("?", "Fragezeichen"), T("!", "Ausrufezeichen"), T("@", "at"), T(":", "Doppelpunkt"), T("/", "Schrägstrich"), T("_", "Unterstrich"), T("€", "Euro"),
         T("(", "Klammer auf"), T(")", "Klammer zu"), T("\"", "Anführungszeichen"), T("+", "plus"), T("=", "gleich"),
         T("%", "Prozent"), T("&", "und-Zeichen"), T("#", "Raute"), T("*", "Stern"),
     };

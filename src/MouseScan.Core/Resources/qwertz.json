@@ -1,0 +1,341 @@
+{
+  "id": "qwertz",
+  "name": "QWERTZ",
+  "caseLabels": true,
+  "description": "Die gewohnte Computertastatur. Erst läuft die Reihe, dann jede Taste einzeln. ⇧ schaltet groß, #+= zeigt Sonderzeichen.",
+  "rows": [
+    {
+      "name": "Zahlen",
+      "color": "#0891B2",
+      "keys": [
+        {
+          "chars": [
+            "1"
+          ],
+          "shift": "!"
+        },
+        {
+          "chars": [
+            "2"
+          ],
+          "shift": "\""
+        },
+        {
+          "chars": [
+            "3"
+          ],
+          "shift": "§"
+        },
+        {
+          "chars": [
+            "4"
+          ],
+          "shift": "$"
+        },
+        {
+          "chars": [
+            "5"
+          ],
+          "shift": "%"
+        },
+        {
+          "chars": [
+            "6"
+          ],
+          "shift": "&"
+        },
+        {
+          "chars": [
+            "7"
+          ],
+          "shift": "/"
+        },
+        {
+          "chars": [
+            "8"
+          ],
+          "shift": "("
+        },
+        {
+          "chars": [
+            "9"
+          ],
+          "shift": ")"
+        },
+        {
+          "chars": [
+            "0"
+          ],
+          "shift": "="
+        },
+        {
+          "chars": [
+            "ß"
+          ],
+          "shift": "?",
+          "speak": "scharfes S"
+        },
+        {
+          "label": "⌫",
+          "command": "Backspace",
+          "speak": "Löschen",
+          "repeat": true,
+          "width": 3
+        }
+      ]
+    },
+    {
+      "name": "Reihe Q",
+      "color": "#16A34A",
+      "indent": 0.5,
+      "keys": [
+        {
+          "chars": [
+            "q"
+          ]
+        },
+        {
+          "chars": [
+            "w"
+          ]
+        },
+        {
+          "chars": [
+            "e"
+          ]
+        },
+        {
+          "chars": [
+            "r"
+          ]
+        },
+        {
+          "chars": [
+            "t"
+          ]
+        },
+        {
+          "chars": [
+            "z"
+          ]
+        },
+        {
+          "chars": [
+            "u"
+          ]
+        },
+        {
+          "chars": [
+            "i"
+          ]
+        },
+        {
+          "chars": [
+            "o"
+          ]
+        },
+        {
+          "chars": [
+            "p"
+          ]
+        },
+        {
+          "chars": [
+            "ü"
+          ]
+        },
+        {
+          "chars": [
+            "+"
+          ],
+          "shift": "*",
+          "speak": "Plus"
+        },
+        {
+          "label": "⏎",
+          "command": "Enter",
+          "speak": "Enter",
+          "width": 1.5
+        }
+      ]
+    },
+    {
+      "name": "Reihe A",
+      "color": "#EAB308",
+      "indent": 0.75,
+      "keys": [
+        {
+          "chars": [
+            "a"
+          ]
+        },
+        {
+          "chars": [
+            "s"
+          ]
+        },
+        {
+          "chars": [
+            "d"
+          ]
+        },
+        {
+          "chars": [
+            "f"
+          ]
+        },
+        {
+          "chars": [
+            "g"
+          ]
+        },
+        {
+          "chars": [
+            "h"
+          ]
+        },
+        {
+          "chars": [
+            "j"
+          ]
+        },
+        {
+          "chars": [
+            "k"
+          ]
+        },
+        {
+          "chars": [
+            "l"
+          ]
+        },
+        {
+          "chars": [
+            "ö"
+          ]
+        },
+        {
+          "chars": [
+            "ä"
+          ]
+        },
+        {
+          "chars": [
+            "#"
+          ],
+          "shift": "'",
+          "speak": "Raute"
+        }
+      ]
+    },
+    {
+      "name": "Reihe Y",
+      "color": "#DC2626",
+      "keys": [
+        {
+          "label": "⇧",
+          "action": "shift",
+          "speak": "Umschalten",
+          "width": 1.5
+        },
+        {
+          "chars": [
+            "<"
+          ],
+          "shift": ">",
+          "speak": "kleiner als"
+        },
+        {
+          "chars": [
+            "y"
+          ]
+        },
+        {
+          "chars": [
+            "x"
+          ]
+        },
+        {
+          "chars": [
+            "c"
+          ]
+        },
+        {
+          "chars": [
+            "v"
+          ]
+        },
+        {
+          "chars": [
+            "b"
+          ]
+        },
+        {
+          "chars": [
+            "n"
+          ]
+        },
+        {
+          "chars": [
+            "m"
+          ]
+        },
+        {
+          "chars": [
+            ","
+          ],
+          "shift": ";",
+          "speak": "Komma"
+        },
+        {
+          "chars": [
+            "."
+          ],
+          "shift": ":",
+          "speak": "Punkt"
+        },
+        {
+          "chars": [
+            "-"
+          ],
+          "shift": "_",
+          "speak": "Strich"
+        }
+      ]
+    },
+    {
+      "name": "Leertaste",
+      "color": "#9333EA",
+      "indent": 1,
+      "keys": [
+        {
+          "label": "#+=",
+          "action": "layer",
+          "layer": "qwertz-zeichen",
+          "speak": "Sonderzeichen",
+          "width": 2.5
+        },
+        {
+          "label": "◀",
+          "command": "Left",
+          "speak": "nach links",
+          "width": 1.25
+        },
+        {
+          "label": "Leerzeichen",
+          "chars": [
+            " "
+          ],
+          "speak": "Leerzeichen",
+          "width": 6.5
+        },
+        {
+          "label": "▶",
+          "command": "Right",
+          "speak": "nach rechts",
+          "width": 1.25
+        }
+      ]
+    }
+  ]
+}

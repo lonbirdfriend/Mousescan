@@ -49,7 +49,8 @@ public static class TargetSnap
         var candidates = raw
             .Select(e => e with { Bounds = e.Bounds.Intersect(screen) })
             .Where(e => e.Bounds.W >= 6 && e.Bounds.H >= 6)
-            .Where(e => exclude is not { } ex || !ex.Contains(e.Bounds.CenterX, e.Bounds.CenterY))
+            // Was auf der eigenen Leiste liegt, ist nicht zu sehen – außer Menüs, vor denen die Leiste zurücktritt.
+            .Where(e => e.Role == ElementRole.Popup || exclude is not { } ex || !ex.Contains(e.Bounds.CenterX, e.Bounds.CenterY))
             .OrderBy(e => e.Bounds.Area)
             .ToList();
 

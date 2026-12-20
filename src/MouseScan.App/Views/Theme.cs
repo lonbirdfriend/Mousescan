@@ -57,8 +57,14 @@ internal sealed class Theme
     public static Theme For(AppSettings s) => s.General.Theme == ThemeKind.Light ? Light : Dark;
 
     /// <summary>Zeilenfarben. Klassisch wie die Papier-Wortampel; farbenblind-sicher nach Okabe-Ito.</summary>
-    public static string RowColor(AppSettings s, int row, string layoutColor)
+    /// <param name="ampel">Wortampel: feste Ampelfarben. Sonst gelten die Farben des Layouts (farbenblind-sicher:
+    /// die Okabe-Ito-Reihe).</param>
+    public static string RowColor(AppSettings s, int row, string layoutColor, bool ampel = true)
     {
+        if (!ampel)
+            return s.Keyboard.Palette == ColorPalette.ColorBlindSafe
+                ? new[] { "#56B4E9", "#009E73", "#F0E442", "#D55E00", "#CC79A7" }[row % 5]
+                : layoutColor;
         if (s.Keyboard.Palette == ColorPalette.ColorBlindSafe)
             return row switch { 0 => "#009E73", 1 => "#F0E442", 2 => "#D55E00", 3 => "#0072B2", _ => layoutColor };
         // Klassisch, aber in Tönen mit besserer Unterscheidbarkeit
@@ -66,6 +72,6 @@ internal sealed class Theme
     }
 
     /// <summary>Form je Zeile – zweites Merkmal neben der Farbe.</summary>
-    public static string RowShape(int row) => row switch { 0 => "●", 1 => "▲", 2 => "■", 3 => "◆", _ => "●" };
+    public static string RowShape(int row) => row switch { 0 => "●", 1 => "▲", 2 => "■", 3 => "◆", 4 => "★", _ => "●" };
 }
 

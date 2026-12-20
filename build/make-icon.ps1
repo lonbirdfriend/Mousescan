@@ -59,3 +59,8 @@ for ($i = 0; $i -lt $sizes.Count; $i++) {
 foreach ($p in $pngs) { $bw.Write($p) }
 $bw.Close()
 Write-Host "Icon geschrieben: $out"
+
+# Große PNG-Fassung: daraus baut build/pack-mac.sh das Mac-Symbol (.icns).
+$png = Join-Path $root 'assets\mousescan-1024.png'
+[System.IO.File]::WriteAllBytes($png, (New-IconPng 1024))
+Write-Host "PNG geschrieben: $png"

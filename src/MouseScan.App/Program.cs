@@ -17,7 +17,7 @@ internal static class Program
         if (args.Length >= 2 && args[0] == "--signal")
             return PipeBridge.Send(args[1]) ? 0 : 1;
 
-        bool screenshots = args.Length >= 2 && args[0] == "--screenshots";
+        bool screenshots = args.Length >= 2 && args[0] is "--screenshots" or "--promo";
         // Aufrufe des Installers/Updaters (--veloapp-install, --veloapp-updated, …) sind kein Programmstart.
         bool hook = args.Any(a => a.StartsWith("--veloapp-", StringComparison.OrdinalIgnoreCase));
 
@@ -41,7 +41,8 @@ internal static class Program
                 var shotApp = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
                 shotApp.Startup += (_, _) =>
                 {
-                    try { Screenshots.Generate(args[1]); }
+                    // Vorstellungsvideo: MouseScan.exe --promo <datei.mp4> (braucht ffmpeg im PATH)
+                    try { if (args[0] == "--promo") Promo.Render(args[1]); else Screenshots.Generate(args[1]); }
                     catch (Exception ex) { Log.Error("Screenshots", ex); }
                     shotApp.Shutdown();
                 };

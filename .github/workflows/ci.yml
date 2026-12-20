@@ -57,3 +57,22 @@ jobs:
           path: artifacts/releases/MouseScan-win-Setup.exe
           retention-days: 5
           if-no-files-found: error
+
+  # Der Mac-Installer entsteht nur auf einem Mac. Auch hier: Fehler fallen vor dem Release auf, und der Stand
+  # eines Pull Requests lässt sich auf einem Mac ausprobieren (Artefakt, 5 Tage; Apple Silicon).
+  mac:
+    name: Mac-Installer (Probe)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Mac-Installer packen
+        run: bash build/pack-mac.sh "0.0.${{ github.run_number }}" "${{ github.server_url }}/${{ github.repository }}" osx-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MouseScan-Mac-Probe
+          path: artifacts/releases-mac/MouseScan-osx-arm64-Setup.pkg
+          retention-days: 5
+          if-no-files-found: error

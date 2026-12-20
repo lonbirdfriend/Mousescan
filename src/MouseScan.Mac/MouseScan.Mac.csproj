@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Mouse Scan für macOS: Oberfläche mit Avalonia, Systemzugriff über MouseScan.Mac.Native.
+       Der Kern (MouseScan.Core) ist derselbe wie unter Windows. Baut auch unter Windows (Fenster lassen sich dort
+       als Bild prüfen: Schalter „screenshots“), läuft als Programm aber nur auf dem Mac. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>MouseScan</AssemblyName>
+    <RootNamespace>MouseScan.Mac</RootNamespace>
+    <RuntimeIdentifiers>osx-arm64;osx-x64</RuntimeIdentifiers>
+    <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+    <ApplicationIcon>..\..\assets\mousescan.ico</ApplicationIcon>
+    <UpdateRepoUrl Condition="'$(UpdateRepoUrl)' == ''"></UpdateRepoUrl>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="UpdateRepoUrl" Value="$(UpdateRepoUrl)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MouseScan.Core\MouseScan.Core.csproj" />
+    <ProjectReference Include="..\MouseScan.Mac.Native\MouseScan.Mac.Native.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Symbol in der Menüleiste -->
+    <AvaloniaResource Include="..\..\assets\mousescan-1024.png" Link="Assets\tray.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+
+</Project>

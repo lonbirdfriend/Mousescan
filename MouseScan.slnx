@@ -2,6 +2,8 @@
   <Folder Name="/src/">
     <Project Path="src/MouseScan.App/MouseScan.App.csproj" />
     <Project Path="src/MouseScan.Core/MouseScan.Core.csproj" />
+    <Project Path="src/MouseScan.Mac/MouseScan.Mac.csproj" />
+    <Project Path="src/MouseScan.Mac.Native/MouseScan.Mac.Native.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MouseScan.Core.Tests/MouseScan.Core.Tests.csproj" />

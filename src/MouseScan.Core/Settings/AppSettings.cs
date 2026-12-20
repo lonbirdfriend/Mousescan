@@ -108,6 +108,15 @@ public sealed class AppSettings
         Mouse.ScrollNotches = Math.Clamp(Mouse.ScrollNotches, 1, 12);
         Mouse.AimWaitSeconds = Math.Clamp(Mouse.AimWaitSeconds, 5, 120);
         Keyboard.HeightPercent = Math.Clamp(Keyboard.HeightPercent, 20, 70);
+        // Das Layout „nach Häufigkeit“ gibt es nicht mehr; QWERTZ ist eine eigene Tastaturart.
+        if (Keyboard.LayoutId is "wortampel-haeufigkeit" or "qwertz" or null or "") Keyboard.LayoutId = "wortampel-abc";
+        if (!Enum.IsDefined(Keyboard.Kind)) Keyboard.Kind = KeyboardKind.Wortampel;
+        Keyboard.Morse ??= new();
+        Keyboard.Morse.PauseMs = Math.Clamp(Keyboard.Morse.PauseMs, 400, 5000);
+        // Erst muss ein Strich möglich sein, dann kommen die Befehle – mit deutlichem Abstand.
+        Keyboard.Morse.CommandHoldMs = Math.Clamp(Keyboard.Morse.CommandHoldMs, Timing.TapMaxMs + 500, 8000);
+        if (Keyboard.Morse.WordPauseMs > 0)
+            Keyboard.Morse.WordPauseMs = Math.Clamp(Keyboard.Morse.WordPauseMs, Keyboard.Morse.PauseMs + 800, 15000);
         Keyboard.MaxSuggestions = Math.Clamp(Keyboard.MaxSuggestions, 1, 6);
         Keyboard.CharStepPercent = Math.Clamp(Keyboard.CharStepPercent, TempoSettings.Min, TempoSettings.Max);
         Tempo.MenuPercent = TempoSettings.Clamp(Tempo.MenuPercent);
@@ -177,8 +186,21 @@ public sealed class TimingSettings
 public enum ColorPalette { Classic, ColorBlindSafe }
 public enum ThemeKind { Dark, Light }
 
+/// <summary>Die drei Arten zu schreiben.</summary>
+public enum KeyboardKind
+{
+    /// <summary>Wortampel: Farbzeilen, Tasten mit mehreren Buchstaben (wie T9), Buchstaben laufen beim Halten.</summary>
+    Wortampel,
+    /// <summary>QWERTZ: die gewohnte Computertastatur – erst läuft die Reihe, dann die einzelnen Tasten.</summary>
+    Qwertz,
+    /// <summary>Morse: kurz drücken = Punkt, lang drücken = Strich, eine Pause schreibt den Buchstaben.</summary>
+    Morse,
+}
+
 public sealed class KeyboardSettings
 {
+    public KeyboardKind Kind { get; set; } = KeyboardKind.Wortampel;
+    /// <summary>Layout der Wortampel (eigene Layouts liegen als JSON im Ordner „layouts“).</summary>
     public string LayoutId { get; set; } = "wortampel-abc";
     /// <summary>Klassisch = Grün/Gelb/Rot/Grün (wie die Papier-Wortampel), sonst farbenblind-sichere Palette.</summary>
     public ColorPalette Palette { get; set; } = ColorPalette.Classic;
@@ -197,6 +219,23 @@ public sealed class KeyboardSettings
     public bool AutoOpenOnTextField { get; set; } = true;
     /// <summary>Nach Enter zurück zum Klicken, wenn danach kein Eingabefeld mehr aktiv ist (z. B. nach einer Suche).</summary>
     public bool AutoReturnAfterEnter { get; set; } = true;
+    public MorseSettings Morse { get; set; } = new();
+}
+
+/// <summary>
+/// Morse-Tastatur. Ob ein Druck Punkt oder Strich ist, entscheidet dieselbe Grenze wie überall
+/// (<see cref="TimingSettings.TapMaxMs"/>: kürzer = kurz getippt = Punkt).
+/// </summary>
+public sealed class MorseSettings
+{
+    /// <summary>So lange Pause nach dem letzten Zeichen, dann wird der Buchstabe geschrieben.</summary>
+    public int PauseMs { get; set; } = 1200;
+    /// <summary>So lange gedrückt halten, dann laufen die Befehle (Leerzeichen, Löschen …).</summary>
+    public int CommandHoldMs { get; set; } = 1600;
+    /// <summary>Wortpause: so lange nach dem letzten Zeichen, dann folgt von selbst ein Leerzeichen. 0 = aus.</summary>
+    public int WordPauseMs { get; set; } = 3500;
+    /// <summary>Unbekannte Wörter am Wortende durch das wahrscheinlich gemeinte ersetzen („Löschen“ nimmt es zurück).</summary>
+    public bool AutoCorrect { get; set; } = true;
 }
 
 public sealed class MouseSettings

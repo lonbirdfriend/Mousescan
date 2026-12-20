@@ -212,10 +212,29 @@ internal sealed class SettingsWindow : Window
 
     private UIElement BuildKeyboard()
     {
-        var p = Page("Wortampel-Tastatur", null);
-        Combo(p, "Layout", _layouts.Select(l => (l.Id, l.Name)).ToArray(), () => _s.Keyboard.LayoutId, v => _s.Keyboard.LayoutId = v);
+        var p = Page("Tastatur", null);
+        Combo(p, "Tastaturart", new[]
+        {
+            (KeyboardKind.Wortampel, "Wortampel – Farbzeilen, wenige Tasten mit mehreren Buchstaben"),
+            (KeyboardKind.Qwertz, "QWERTZ – die gewohnte Computertastatur, Reihe für Reihe"),
+            (KeyboardKind.Morse, "Morse – kurz drücken = Punkt, lang drücken = Strich"),
+        }, () => _s.Keyboard.Kind, v => _s.Keyboard.Kind = v);
+        p.Children.Add(Small("Wortampel: Farbe wählen, dann die Taste, dann den Buchstaben – die wenigsten Schritte bis zu jedem Buchstaben."));
+        p.Children.Add(Small("QWERTZ: Erst läuft die Reihe, dann jede Taste einzeln. Gewohnt, aber mehr Schritte."));
+        p.Children.Add(Small("Morse: Ohne Warten auf eine Markierung – ein Baum zeigt, wohin Punkt und Strich führen. Kurze Pause schreibt den Buchstaben. Lange halten: Leerzeichen, Löschen, Wörter und alle anderen Befehle laufen, Loslassen nimmt."));
+
+        Combo(p, "Layout der Wortampel", LayoutStore.WortampelLayouts(_layouts).Select(l => (l.Id, l.Name)).ToArray(), () => _s.Keyboard.LayoutId, v => _s.Keyboard.LayoutId = v);
         p.Children.Add(Small($"Eigene Layouts als JSON in {AppPaths.LayoutsDir} ablegen (Vorlage: README)."));
         p.Children.Add(Small("Das Tempo von Zeilen, Tasten und Buchstaben steht unter „Bedienung & Tempo“."));
+
+        Slider(p, "Morse: Pause bis zum Buchstaben", "So lange nach dem letzten Punkt oder Strich warten, dann wird der Buchstabe geschrieben. Ob ein Druck Punkt oder Strich ist, entscheidet „kurz tippen“ unter „Bedienung & Tempo“.",
+            400, 5000, 100, () => _s.Keyboard.Morse.PauseMs, v => _s.Keyboard.Morse.PauseMs = (int)v, Ms);
+        Slider(p, "Morse: Halten für Befehle", "So lange gedrückt halten, dann laufen die Wortvorschläge und Befehle – sofort loslassen nimmt den ersten Vorschlag.",
+            1000, 8000, 100, () => _s.Keyboard.Morse.CommandHoldMs, v => _s.Keyboard.Morse.CommandHoldMs = (int)v, Ms);
+        Slider(p, "Morse: Wortpause", "So lange nach einem Buchstaben nichts drücken, dann folgt von selbst ein Leerzeichen (wie die Wortpause beim Funken). Ganz links = aus.",
+            0, 10000, 250, () => _s.Keyboard.Morse.WordPauseMs, v => _s.Keyboard.Morse.WordPauseMs = (int)v, v => v < 1 ? "aus" : Ms(v));
+        Check(p, "Morse: Autokorrektur", "Ein unbekanntes Wort wird am Wortende durch das wahrscheinlich gemeinte ersetzt – passend zu typischen Morsefehlern (ein Punkt zu viel, Pause zu lang). „Löschen“ direkt danach nimmt es zurück.",
+            () => _s.Keyboard.Morse.AutoCorrect, v => _s.Keyboard.Morse.AutoCorrect = v);
         Check(p, "Wortvorhersage", "Zeigt passende Wörter als blaue Zeile unter den Farben. Lernt die eigenen Wörter mit (nur lokal).",
             () => _s.Keyboard.WordPrediction, v => _s.Keyboard.WordPrediction = v);
         Slider(p, "Anzahl Vorschläge", null, 1, 6, 1, () => _s.Keyboard.MaxSuggestions, v => _s.Keyboard.MaxSuggestions = (int)v, v => $"{v:0}");
@@ -357,7 +376,7 @@ internal sealed class SettingsWindow : Window
     private UIElement BuildGeneral()
     {
         var p = Page("Allgemein", null);
-        Combo(p, "Beim Start", new[] { (StartMode.Mouse, "Klicken"), (StartMode.Keyboard, "Schreiben (Wortampel)") },
+        Combo(p, "Beim Start", new[] { (StartMode.Mouse, "Klicken"), (StartMode.Keyboard, "Schreiben") },
             () => _s.General.StartMode, v => _s.General.StartMode = v);
         Check(p, "Mit Windows starten", null, () => _s.General.Autostart, v => _s.General.Autostart = v);
         Check(p, "Bei Vollbild automatisch ausblenden", "Startet ein Programm im Vollbild (Film, Präsentation, Spiel), blendet sich Mouse Scan einmal aus. Ein Tasterdruck holt es zurück.",
@@ -524,10 +543,29 @@ internal static class HelpText
             ? "• Halten: Befehle (kurz) · Wörter ✎ · Grün ● · Gelb ▲ · Rot ■ · Grün ◆ laufen. Loslassen nimmt die Zeile.\n" +
               "• Die Tasten der Zeile laufen von selbst. Drücken nimmt die Taste – gedrückt halten: die Buchstaben laufen (etwas schneller). Loslassen schreibt.\n" +
               "• Kurz tippen öffnet die Befehle: Leerzeichen · Löschen · Enter · Groß · Zahlen · Zeichen · Klicken · Mehr.\n" +
-              "  Leerzeichen = zweimal kurz tippen. Löschen wiederholt sich, solange gehalten wird."
+              "  Leerzeichen = zweimal kurz tippen. Löschen wiederholt sich, solange gehalten wird – danach geht es wieder vorn los."
             : "• Drücken startet: Befehle · Wörter ✎ · Grün ● · Gelb ▲ · Rot ■ · Grün ◆. Drücken nimmt die Zeile, dann die Taste, dann den Buchstaben.\n" +
-              "• Nach einem Buchstaben geht es gleich mit den Zeilen weiter.\n" +
+              "• Nach einem Buchstaben, Leerzeichen oder Löschen geht es gleich mit den Zeilen weiter.\n" +
               "• Befehle: Leerzeichen · Löschen · Enter · Groß · Zahlen · Zeichen · Klicken · Mehr.";
+        if (s.Keyboard.Kind == KeyboardKind.Qwertz)
+            write = hold
+                ? "• Halten: Befehle (kurz) · Wörter ✎ · Zahlen · Reihe Q · Reihe A · Reihe Y · Leertaste laufen. Loslassen nimmt die Reihe.\n" +
+                  "• Die Tasten der Reihe laufen von selbst. Drücken schreibt – dann geht es wieder vorn los.\n" +
+                  "• ⇧ schaltet um: einmal groß → dauerhaft groß (⇪) → klein. Mit ⇧ schreiben die Zahlen ihr Zeichen (1 → !).\n" +
+                  "• #+= zeigt Sonderzeichen (@ € ( ) …) – nach einem Zeichen geht es zurück zu den Buchstaben.\n" +
+                  "• Kurz tippen öffnet die Befehle: Leerzeichen · Löschen · Enter · Groß · Zahlen · Zeichen · Klicken · Mehr."
+                : "• Drücken startet: Befehle · Wörter ✎ · Zahlen · Reihe Q · Reihe A · Reihe Y · Leertaste. Drücken nimmt die Reihe, dann die Taste.\n" +
+                  "• ⇧ schaltet um: einmal groß → dauerhaft groß (⇪) → klein. #+= zeigt Sonderzeichen.\n" +
+                  "• Befehle: Leerzeichen · Löschen · Enter · Groß · Zahlen · Zeichen · Klicken · Mehr.";
+        else if (s.Keyboard.Kind == KeyboardKind.Morse)
+            write =
+                $"• Kurz drücken (unter {S(t.TapMaxMs)}) = Punkt ·, länger = Strich −. Der Baum zeigt, wohin Punkt und Strich führen.\n" +
+                $"• Nach {S(s.Keyboard.Morse.PauseMs)} Pause wird der Buchstabe geschrieben. Ein Code, den es nicht gibt, schreibt nichts.\n" +
+                (s.Keyboard.Morse.WordPauseMs > 0 ? $"• Nach {S(s.Keyboard.Morse.WordPauseMs)} Pause folgt von selbst ein Leerzeichen.\n" : "") +
+                $"• {S(s.Keyboard.Morse.CommandHoldMs)} halten: zuerst laufen die Wortvorschläge, dann Leerzeichen · Löschen · Enter · Groß · Zahlen · Zeichen · Klicken · Mehr. Loslassen nimmt – sofort loslassen nimmt den ersten Vorschlag.\n" +
+                "• Sechs Punkte (······) löschen das letzte Zeichen." +
+                (s.Keyboard.Morse.AutoCorrect ? " Unbekannte Wörter werden korrigiert; Löschen direkt danach nimmt die Korrektur zurück.\n" : "\n") +
+                "• Umlaute: ä ·−·−  ö −−−·  ü ··−−  ß ···−−··  ch −−−−. Ziffern und Satzzeichen nach dem internationalen Morsealphabet; weitere Zeichen über „Zeichen“.";
         string scroll = hold
             ? "Kurz tippen: ein Stück runter – zum Lesen einfach weitertippen. Halten: Hoch · Klicken · Andere Stelle laufen, Loslassen nimmt."
             : "Drücken startet: Runter · Hoch · Klicken · Andere Stelle. Drücken nimmt; bei Runter/Hoch bleibt die Markierung stehen – weiterdrücken scrollt weiter.";
@@ -548,14 +586,15 @@ KLICKEN
 • Menü: Klicken · {main} · Mehr …
   (Mehr: {more}).
 • Alles unter „Mehr …“ läuft von selbst – auch die Listen der Fenster und Programme: in Ruhe lesen, Drücken nimmt.
-• Nach einem Klick in ein Textfeld öffnet sich die Wortampel von selbst; nach Enter geht es zurück zum Klicken.
+• Nach einem Klick in ein Textfeld öffnet sich die Tastatur von selbst; nach Enter geht es zurück zum Klicken.
+• Menüs der Taskleiste (ausgeblendete Symbole ^, Kontextmenüs) liegen über der Leiste und lassen sich ganz normal anklicken.
 
 SCROLLEN
 • „Scrollen“ im Menü öffnet den Scroll-Modus. Das Zeichen ⇕ zeigt, wo gescrollt wird (Mitte des aktiven Fensters).
 • {scroll}
 • „Klicken“ führt zurück zum Klick-Modus. „Andere Stelle“ wählt mit den Linien, wo gescrollt wird (z. B. eine Liste am Rand).
 
-SCHREIBEN (WORTAMPEL)
+SCHREIBEN ({SetupWizard.KindName(s.Keyboard.Kind).ToUpperInvariant()})
 {write}
 • Wörter ✎: Vorschläge zum angefangenen bzw. nächsten Wort – ein Vorschlag schreibt das ganze Wort samt Leerzeichen.
   Die Vorschläge lernen mit, was oft geschrieben wird (bleibt auf diesem Computer).

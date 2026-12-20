@@ -29,7 +29,7 @@ public sealed class WordPredictor
         public double Score => BaseScore + Math.Min(Uses, 10) * PairUse;
     }
 
-    private const double MaxBase = 1000, UseBonus = 500, PairBase = 1500, PairUse = 600;
+    private const double MaxBase = 1000, UseBonus = 500, PairBase = 1500, PairUse = 600, PhraseBonus = 120;
     /// <summary>Schlüssel für „am Satzanfang“.</summary>
     public const string SentenceStart = "";
 
@@ -72,7 +72,10 @@ public sealed class WordPredictor
                 var word = w.Trim('.', ',', '?', '!');
                 if (word.Length == 0) continue;
                 var key = word.ToLowerInvariant();
-                if (!_byLower.ContainsKey(key)) _byLower[key] = new Entry { Word = word, BaseScore = 1 };
+                // Wörter aus echten Wendungen sind im Alltag gefragt: Sie rücken unter den Ergänzungen nach vorn
+                // („trin“ → „trinken“ vor „trinke“).
+                if (_byLower.TryGetValue(key, out var known)) known.BaseScore += PhraseBonus;
+                else _byLower[key] = new Entry { Word = word, BaseScore = 1 + PhraseBonus };
                 // Frühere Zeilen der Liste zählen etwas mehr – so bestimmt ihre Reihenfolge die Vorschläge am Satzanfang.
                 var f = Pair(prev, word);
                 f.BaseScore = Math.Max(f.BaseScore, PairBase - Math.Min(_phraseCount, 1000) * 0.5);
@@ -133,13 +136,66 @@ public sealed class WordPredictor
             foreach (var (key, f) in followers)
                 if (f.Score > 0 && key.Length > p.Length && key.StartsWith(p, StringComparison.Ordinal))
                     found[key] = (f.Word, (found.TryGetValue(key, out var old) ? old.Score : 0) + f.Score);
-        return found.Values
+        var result = found.Values
             .OrderByDescending(x => x.Score)
             .ThenBy(x => x.Word.Length)
             .Take(max)
             .Select(x => x.Word)
             .ToList();
+        // Passt gar nichts, war es wohl ein Vertipper: dann Wörter, die nur ein Zeichen daneben liegen.
+        if (result.Count == 0 && p.Length >= 3) result.AddRange(Fuzzy(p, max, result));
+        return result;
     }
+
+    /// <summary>
+    /// Vertipper-tolerant: Wörter, deren Anfang sich vom Getippten in genau einem Zeichen unterscheidet (ersetzt,
+    /// fehlt, zu viel, vertauscht). Nur, wenn es keine echte Ergänzung gibt.
+    /// </summary>
+    private IEnumerable<string> Fuzzy(string p, int max, List<string> already)
+    {
+        var have = new HashSet<string>(already.Select(w => w.ToLowerInvariant()), StringComparer.Ordinal);
+        return _byLower
+            .Where(kv => kv.Value.Visible && !have.Contains(kv.Key) && kv.Key.Length >= p.Length
+                         && kv.Key[0] == p[0] && kv.Key != p && PrefixWithinOne(p, kv.Key))
+            .OrderByDescending(kv => kv.Value.Score)
+            .ThenBy(kv => kv.Key.Length)
+            .Take(max)
+            .Select(kv => kv.Value.Word);
+    }
+
+    /// <summary>Lässt sich <paramref name="typed"/> mit höchstens einer Änderung zu einem Anfang von <paramref name="word"/> machen?</summary>
+    internal static bool PrefixWithinOne(string typed, string word)
+    {
+        // gleiche Länge: ein Zeichen ersetzt oder zwei vertauscht
+        if (word.Length >= typed.Length)
+        {
+            var w = word[..typed.Length];
+            int diff = 0, first = -1;
+            for (int i = 0; i < typed.Length; i++)
+                if (typed[i] != w[i]) { if (diff++ == 0) first = i; }
+            if (diff == 1) return true;
+            if (diff == 2 && first + 1 < typed.Length && typed[first] == w[first + 1] && typed[first + 1] == w[first]) return true;
+        }
+        // ein Zeichen fehlt im Getippten
+        if (word.Length >= typed.Length + 1)
+            for (int i = 0; i <= typed.Length; i++)
+                if (string.CompareOrdinal(typed, 0, word, 0, i) == 0 && string.CompareOrdinal(typed, i, word, i + 1, typed.Length - i) == 0)
+                    return true;
+        // ein Zeichen zu viel getippt
+        for (int i = 0; i < typed.Length; i++)
+        {
+            var shorter = typed.Remove(i, 1);
+            if (shorter.Length > 0 && word.StartsWith(shorter, StringComparison.Ordinal)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Kennt die Vorhersage dieses Wort (Grundwortschatz, Wendungen oder schon einmal selbst geschrieben)?</summary>
+    public bool Knows(string word) => _byLower.ContainsKey(word.ToLowerInvariant());
+
+    /// <summary>Alle vorschlagbaren Wörter mit ihrer Bewertung (für die Autokorrektur).</summary>
+    internal IEnumerable<(string Word, double Score)> Words() =>
+        _byLower.Values.Where(e => e.Visible).Select(e => (e.Word, e.Score));
 
     /// <summary>Vorschläge für das nächste Wort: was auf <paramref name="previous"/> oft folgt, aufgefüllt mit den häufigsten Wörtern.</summary>
     public IReadOnlyList<string> Next(string? previous, int max)
