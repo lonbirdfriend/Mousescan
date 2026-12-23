@@ -11,11 +11,13 @@ internal static class Program
     public static int Main(string[] args)
     {
         // Bilder aller Ansichten erzeugen (Doku, visuelle Prüfung – geht auch unter Windows): MouseScan --screenshots <Ordner>
-        if (args.Length >= 2 && args[0] == "--screenshots")
+        // Eigene Tastatur prüfen und als Bilder zeigen: MouseScan --keyboard-preview datei.json <Ordner>
+        bool preview = args.Length >= 3 && args[0] == "--keyboard-preview";
+        if (preview || (args.Length >= 2 && args[0] == "--screenshots"))
         {
             try
             {
-                return AppBuilder.Configure(() => new ScreenshotApp(args[1]))
+                return AppBuilder.Configure(() => preview ? new ScreenshotApp(args[2], args[1]) : new ScreenshotApp(args[1]))
                     .UsePlatformDetect()
                     .LogToTrace()
                     .StartWithClassicDesktopLifetime(args, Avalonia.Controls.ShutdownMode.OnExplicitShutdown);

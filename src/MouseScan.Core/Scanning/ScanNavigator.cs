@@ -285,6 +285,21 @@ public sealed class ScanNavigator
         }
     }
 
+    /// <summary>
+    /// Zwei-Taster-Scan: Die Markierung springt sofort ein Feld weiter und läuft von dort im gewohnten Takt weiter.
+    /// Wirkt nur auf Ebenen, die von selbst laufen (beim Halten läuft ohnehin alles).
+    /// </summary>
+    public bool Advance(TimeSpan now)
+    {
+        var l = Current;
+        if (State != NavState.Scanning || l == null || l.Held || l.Parked || l.Waiting || l.Items.Count < 2) return false;
+        int next = (Math.Max(0, l.Highlight) + 1) % l.Items.Count;
+        l.Ring = Ring.StartingAt(l.Items.Count, now, next, l.Ring.StepMs, l.Ring.FirstStepMs, l.Ring.Loops);
+        l.Highlight = -1;
+        StepTo(now);
+        return true;
+    }
+
     /// <summary>0..1: Ablauf des aktuellen Schritts (Fortschrittsbalken am markierten Feld).</summary>
     public double StepProgress(TimeSpan now)
     {

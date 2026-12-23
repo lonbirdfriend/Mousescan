@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using MouseScan.Core.Input;
 using MouseScan.Core.Settings;
 
 namespace MouseScan.Mac.Native;
@@ -28,6 +29,12 @@ public sealed unsafe class MacSwitchTap : IDisposable
     private bool _swallowLearnUp;
     private int _learnCode = -1;
 
+    // Zusätzliche Eingänge (eigene Controller): zugeordnete Tasten/Maustasten werden gemeldet und abgefangen,
+    // beim Einlernen und im Monitor alle.
+    private HashSet<string> _bound = new();
+    private volatile bool _reportAll, _learnAll;
+    private readonly HashSet<string> _extraDown = new();
+
     /// <param name="post">Führt eine Aktion auf dem UI-Thread aus (Rückrufe kommen von einem eigenen Thread).</param>
     /// <param name="clock">Die Uhr der App – Zeitpunkte der Taster-Ereignisse.</param>
     public MacSwitchTap(Action<Action> post, Func<TimeSpan> clock)
@@ -39,6 +46,8 @@ public sealed unsafe class MacSwitchTap : IDisposable
 
     /// <summary>Gedrückt / losgelassen mit Zeitpunkt – auf dem UI-Thread.</summary>
     public event Action<bool, TimeSpan>? Switch;
+    /// <summary>Zusätzlicher Eingang (Signal-Kennung, Anzeigename, gedrückt) mit Zeitpunkt – auf dem UI-Thread.</summary>
+    public event Action<string, string, bool, TimeSpan>? Signal;
     public event Action? HotkeyPause;
     public event Action? HotkeySettings;
 
@@ -60,6 +69,18 @@ public sealed unsafe class MacSwitchTap : IDisposable
             _acceptInjected = s.Switch.AcceptInjected;
             _button = s.Switch.Source == SwitchSourceKind.MouseButton ? ButtonNumber(s.Switch.MouseButton) : -1;
         }
+    }
+
+    /// <summary>
+    /// Welche zusätzlichen Eingänge gemeldet werden: zugeordnete Signale (<c>key:0x..</c>, <c>mouse:right</c> …),
+    /// beim Monitor alle (<paramref name="reportAll"/>), beim Einlernen alle und verschluckt (<paramref name="learnAll"/>).
+    /// </summary>
+    public void ConfigureExtras(IEnumerable<string> boundSignals, bool reportAll, bool learnAll)
+    {
+        var set = new HashSet<string>(boundSignals, StringComparer.Ordinal);
+        lock (_gate) _bound = set;
+        _reportAll = reportAll || learnAll;
+        _learnAll = learnAll;
     }
 
     /// <summary>Auf einen beliebigen Taster lauschen. Rückruf (Art, Code, Name) auf dem UI-Thread.</summary>
@@ -176,7 +197,7 @@ public sealed unsafe class MacSwitchTap : IDisposable
 
         bool mine = isKey ? kind == SwitchSourceKind.Keyboard && code == key
             : kind == SwitchSourceKind.MouseButton && code == button;
-        if (!mine) return ev;
+        if (!mine) return Extra(ev, isKey, code, down, repeat, drag, t);
         if (Paused) return ev;
         // Von anderen Programmen erzeugte Tastendrücke (Software-Schalter) nur, wenn erlaubt.
         if (!acceptInjected && CG.CGEventGetIntegerValueField(ev, CG.FieldSourceStateId) != CG.SourceHardware) return ev;
@@ -192,6 +213,76 @@ public sealed unsafe class MacSwitchTap : IDisposable
             RawDown = down;
         }
         return pass;
+    }
+
+    /// <summary>Kein Taster: vielleicht ein zusätzlicher Eingang eines eigenen Controllers.</summary>
+    private IntPtr Extra(IntPtr ev, bool isKey, int code, bool down, bool repeat, bool drag, TimeSpan t)
+    {
+        // Von Programmen erzeugte Eingaben zählen nicht (sonst meldet Mouse Scan seine eigenen Tasten).
+        if (CG.CGEventGetIntegerValueField(ev, CG.FieldSourceStateId) != CG.SourceHardware) return ev;
+        string id = isKey ? SignalIds.Key(VirtualKey(code)) : SignalIds.Mouse(MouseId(ButtonKind(code)));
+        bool bound;
+        lock (_gate) bound = _bound.Contains(id);
+        if (!bound && !_reportAll) return ev;
+        bool swallow = (bound && !Paused) || (_learnAll && !(isKey && IsNavigationKey(code)));
+        if (repeat || drag) return swallow ? IntPtr.Zero : ev;
+        bool changed;
+        lock (_extraDown) changed = down ? _extraDown.Add(id) : _extraDown.Remove(id);
+        if (changed)
+        {
+            string name = isKey ? KeyName(code) : MouseName(ButtonKind(code));
+            _post(() => Signal?.Invoke(id, name, down, t));
+        }
+        // Beim Einlernen verschlucken – sonst löst z. B. Enter im Einstellungsfenster etwas aus.
+        return swallow ? IntPtr.Zero : ev;
+    }
+
+    /// <summary>Tab und Esc bleiben beim Einlernen frei – damit kommt man im Fenster weiter.</summary>
+    private static bool IsNavigationKey(int code) => code is 48 or 53;
+
+    private static string MouseId(MouseButtonKind b) => b switch
+    {
+        MouseButtonKind.Right => "right",
+        MouseButtonKind.Middle => "middle",
+        MouseButtonKind.X1 => "x1",
+        _ => "x2",
+    };
+
+    /// <summary>
+    /// Mac-Tastencode in die gemeinsame Schreibweise (Windows-Tastencode), damit eine Zuordnung wie <c>key:0x20</c>
+    /// (Leertaste) auf beiden Systemen dieselbe Taste meint. Tasten ohne Gegenstück: 0x1000 + Mac-Code.
+    /// </summary>
+    public static int VirtualKey(int code)
+    {
+        switch (code)
+        {
+            case 36 or 76: return 0x0D;
+            case 48: return 0x09;
+            case 49: return 0x20;
+            case 51: return 0x08;
+            case 53: return 0x1B;
+            case 117: return 0x2E;
+            case 114: return 0x2D;
+            case 115: return 0x24;
+            case 119: return 0x23;
+            case 116: return 0x21;
+            case 121: return 0x22;
+            case 123: return 0x25;
+            case 124: return 0x27;
+            case 125: return 0x28;
+            case 126: return 0x26;
+        }
+        if (Names.TryGetValue(code, out var n))
+        {
+            if (n.Length >= 2 && n[0] == 'F' && int.TryParse(n.AsSpan(1), out int f)) return 0x70 + f - 1;
+            if (n.StartsWith("Ziffernblock ", StringComparison.Ordinal) && int.TryParse(n.AsSpan(13), out int d)) return 0x60 + d;
+        }
+        if (KeyLayout.CharFor(code) is { } c)
+        {
+            c = char.ToUpperInvariant(c);
+            if (c is >= 'A' and <= 'Z' or >= '0' and <= '9') return c;
+        }
+        return 0x1000 + code;
     }
 
     /// <summary>

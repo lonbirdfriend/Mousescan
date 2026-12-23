@@ -1,0 +1,61 @@
+{
+  "$schema": "../../schema/tastatur.schema.json",
+  "id": "gespraech",
+  "name": "Gespräch – Sätze mit einem Druck",
+  "description": "Häufige Sätze und Antworten als ganze Tasten, nach Themen sortiert. Unten bleibt das ABC zum freien Schreiben.",
+  "author": "Mouse Scan Beispiele",
+  "version": "1.0",
+  "style": { "key": "#1F2937", "text": "#F9FAFB", "corner": 18, "gap": 8, "stripes": false },
+  "rows": [
+    {
+      "name": "Antworten", "color": "#16A34A", "symbol": "💬",
+      "keys": [
+        { "label": "Ja", "text": "Ja. ", "icon": "👍" },
+        { "label": "Nein", "text": "Nein. ", "icon": "👎" },
+        { "label": "Danke", "text": "Danke! ", "icon": "🙏" },
+        { "label": "Weiß nicht", "text": "Das weiß ich nicht. ", "icon": "🤷" },
+        { "label": "Moment", "text": "Einen Moment bitte. ", "icon": "⏳" }
+      ]
+    },
+    {
+      "name": "Wünsche", "color": "#2563EB", "symbol": "★",
+      "keys": [
+        { "label": "Trinken", "icon": "☕", "group": [
+          { "label": "Wasser", "text": "Ich möchte bitte Wasser. ", "icon": "💧" },
+          { "label": "Kaffee", "text": "Ich möchte bitte einen Kaffee. ", "icon": "☕" },
+          { "label": "Tee", "text": "Ich möchte bitte einen Tee. ", "icon": "🍵" },
+          { "label": "Saft", "text": "Ich möchte bitte einen Saft. ", "icon": "🧃" }
+        ] },
+        { "label": "Essen", "text": "Ich habe Hunger. ", "icon": "🍽" },
+        { "label": "Pause", "text": "Ich möchte eine Pause machen. ", "icon": "🛋" },
+        { "label": "Hinlegen", "text": "Ich möchte mich hinlegen. ", "icon": "🛏" },
+        { "label": "Nach draußen", "text": "Ich möchte nach draußen. ", "icon": "🌳" }
+      ]
+    },
+    {
+      "name": "Befinden", "color": "#F59E0B", "symbol": "♥",
+      "keys": [
+        { "label": "Gut", "text": "Mir geht es gut. ", "icon": "😊" },
+        { "label": "Müde", "text": "Ich bin müde. ", "icon": "😴" },
+        { "label": "Schmerzen", "icon": "🩹", "group": [
+          { "label": "Kopf", "text": "Ich habe Kopfschmerzen. " },
+          { "label": "Bauch", "text": "Ich habe Bauchschmerzen. " },
+          { "label": "Rücken", "text": "Ich habe Rückenschmerzen. " },
+          { "label": "Woanders", "text": "Mir tut etwas weh. " }
+        ] },
+        { "label": "Zu warm", "text": "Mir ist zu warm. ", "icon": "🥵" },
+        { "label": "Zu kalt", "text": "Mir ist zu kalt. ", "icon": "🥶" }
+      ]
+    },
+    {
+      "name": "ABC", "color": "#7C3AED", "symbol": "A",
+      "keys": [
+        { "label": "A – F", "group": [ { "chars": ["a"] }, { "chars": ["b"] }, { "chars": ["c"] }, { "chars": ["d"] }, { "chars": ["e"] }, { "chars": ["f"] } ] },
+        { "label": "G – L", "group": [ { "chars": ["g"] }, { "chars": ["h"] }, { "chars": ["i"] }, { "chars": ["j"] }, { "chars": ["k"] }, { "chars": ["l"] } ] },
+        { "label": "M – R", "group": [ { "chars": ["m"] }, { "chars": ["n"] }, { "chars": ["o"] }, { "chars": ["p"] }, { "chars": ["q"] }, { "chars": ["r"] } ] },
+        { "label": "S – Z", "group": [ { "chars": ["s"] }, { "chars": ["t"] }, { "chars": ["u"] }, { "chars": ["v"] }, { "chars": ["w"] }, { "label": "x y z", "group": [ { "chars": ["x"] }, { "chars": ["y"] }, { "chars": ["z"] } ] } ] },
+        { "label": "ä ö ü ß", "chars": ["ä", "ö", "ü", "ß"] }
+      ]
+    }
+  ]
+}

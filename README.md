@@ -239,6 +239,23 @@ Auslösen markiert – noch einmal drücken (oder halten) stellt weiter.
 **Für Assistierende:** `Strg + linke Alt + P` Pause · `Strg + linke Alt + E` Einstellungen · Symbol im Infobereich.
 Tipp: Das Taster-Interface auf **F13–F24** stellen, dann bleibt die normale Tastatur frei.
 
+## Eigene Tastaturen und weitere Geräte
+
+**Eigene Tastaturen** sind einfache Dateien: Reihen, Tasten, Farben, Symbole, Bilder, ganze Sätze mit einem Druck,
+Tastenkürzel, Webseiten und beliebig tiefe Gruppen. Datei in den Ordner legen (*Einstellungen → Tastatur → Ordner
+öffnen*), auswählen – Änderungen wirken beim Speichern sofort, Fehler werden mit Reihe und Taste erklärt.
+Beispiele: [Gespräch](docs/beispiele/tastaturen/gespraech.json) (Sätze und Antworten) und
+[Medien & Internet](docs/beispiele/tastaturen/medien-und-web.json).
+
+**Weitere Eingabegeräte** kommen unter *Einstellungen → Geräte* dazu: einlernen, Aufgabe wählen, fertig. Ein zweiter
+Taster für „Weiter“ (Zwei-Taster-Scan), ein Fußschalter für Pause, ein Joystick oder Mund-Joystick als Mauszeiger,
+ein Saug-Blas- oder Drucksensor mit **mehreren Stufen**. Erkannt werden Tasten, Maustasten, Xbox-Controller (auch der
+Xbox Adaptive Controller), alle anderen Joysticks und Gamepads (z. B. PlayStation Access) – und eigene Geräte und
+Programme über eine offene Schnittstelle (Arduino, Kamera-Gesten, EMG, BCI). Eine Live-Anzeige zeigt, was ankommt.
+
+Alles Weitere – Dateiformat, Stufen, Protokoll, Beispiele in Python und für Arduino:
+**[Mouse Scan erweitern](docs/ERWEITERN.md)**.
+
 ## Mitmachen & Rückmeldungen
 
 Mouse Scan soll im Alltag wirklich helfen – das gelingt nur mit Rückmeldungen aus der Praxis. **Wir freuen uns über
@@ -259,6 +276,8 @@ MouseScan.exe --signal tap      # oder: down | up | pause | settings | setup | m
 Die Befehle gehen über die lokale Named Pipe `MouseScan.Switch` (nur für den angemeldeten Benutzer) –
 geeignet für AutoHotkey, Stream Deck, Arduino-Taster oder Kamera-Schalter. Auf dem Mac genauso:
 `/Applications/MouseScan.app/Contents/MacOS/MouseScan --signal tap` (dort ist es ein Unix-Socket).
+Dazu gibt es eine Netzwerk-Schnittstelle (nur dieser Rechner) und serielle Geräte, mit eigenen Eingängen und
+Stufen – siehe [Mouse Scan erweitern](docs/ERWEITERN.md#die-schnittstelle-für-eigene-geräte-und-programme).
 
 ## Entwickeln
 

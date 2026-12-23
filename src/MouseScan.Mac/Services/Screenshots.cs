@@ -9,14 +9,18 @@ using MouseScan.Core;
 using MouseScan.Core.Keyboard;
 using MouseScan.Core.Mouse;
 using MouseScan.Core.Prediction;
+using MouseScan.Core.Scanning;
 using MouseScan.Core.Settings;
 using MouseScan.Mac.Platform;
 using MouseScan.Mac.Views;
 
 namespace MouseScan.Mac.Services;
 
-/// <summary>Kleine App nur für <c>--screenshots</c>: erzeugt die Bilder und beendet sich.</summary>
-internal sealed class ScreenshotApp(string dir) : Application
+/// <summary>
+/// Kleine App nur für <c>--screenshots</c> (bzw. <c>--keyboard-preview</c>, wenn <paramref name="keyboardFile"/> gesetzt ist):
+/// erzeugt die Bilder und beendet sich.
+/// </summary>
+internal sealed class ScreenshotApp(string dir, string? keyboardFile = null) : Application
 {
     public override void Initialize()
     {
@@ -31,7 +35,11 @@ internal sealed class ScreenshotApp(string dir) : Application
         Dispatcher.UIThread.Post(() =>
         {
             int code = 0;
-            try { Screenshots.Generate(dir); }
+            try
+            {
+                if (keyboardFile != null) Screenshots.KeyboardPreview(keyboardFile, dir);
+                else Screenshots.Generate(dir);
+            }
             catch (Exception ex)
             {
                 Log.Error("Screenshots", ex);
@@ -222,7 +230,7 @@ internal static class Screenshots
                 var sw = new SettingsWindow(s.Clone(), LayoutStore.LoadAll(null), hub, _ => { });
                 Save(sw, 820, 720, Path.Combine(dir, "einstellungen.png"));
                 Save(new PermissionWindow(() => true, () => { }, () => false, () => { }), 620, 560, Path.Combine(dir, "mac-erlaubnisse.png"));
-                foreach (var (tab, name) in new[] { (1, "tempo"), (2, "tastatur"), (3, "klicken"), (4, "menues"), (7, "hilfe") })
+                foreach (var (tab, name) in new[] { (1, "tempo"), (2, "tastatur"), (3, "geraete"), (4, "klicken"), (5, "menues"), (8, "hilfe") })
                 {
                     sw = new SettingsWindow(s.Clone(), LayoutStore.LoadAll(null), hub, _ => { }) { SelectedTab = tab };
                     Save(sw, 820, 900, Path.Combine(dir, $"einstellungen-{name}.png"));
@@ -266,6 +274,55 @@ internal static class Screenshots
     }
 
     private static TimeSpan Ms(double ms) => TimeSpan.FromMilliseconds(ms);
+
+    /// <summary>
+    /// Eigene Tastatur prüfen und zeigen: <c>MouseScan --keyboard-preview datei.json ordner</c> schreibt pruefung.txt
+    /// (Fehler und Hinweise) und Bilder: Ruhe, Reihen, Tasten und – falls vorhanden – eine geöffnete Gruppe.
+    /// </summary>
+    public static void KeyboardPreview(string file, string dir)
+    {
+        Directory.CreateDirectory(dir);
+        var (layout, problems) = LayoutStore.LoadFile(Path.GetFullPath(file));
+        File.WriteAllLines(Path.Combine(dir, "pruefung.txt"),
+            problems.Count == 0 ? new[] { "Keine Fehler gefunden." } : problems.Select(p => p.ToString()));
+        if (layout == null || problems.Any(p => p.Error)) return;
+
+        var s = Demo(ThemeKind.Dark);
+        s.Timing.Style = InteractionStyle.Tap;
+        var p = new WordPredictor();
+        p.LoadBuiltIn();
+        var all = LayoutStore.LoadAll(null);
+        all.Add(layout);
+        var kb = new KeyboardController(s, layout, p) { Layers = all };
+        var app = new AppController(kb, new DesktopController(s), s);
+        app.SetMode(AppMode.Keyboard);
+        var t = Ms(1000);
+        Dock(app, s, t, "1-ruhe.png", "", keyboard: true, dir);
+
+        int rowsFrom = kb.WordsShown ? 2 : 1;
+        int groupRow = layout.Rows.FindIndex(r => r.Keys.Any(k => k.IsGroup));
+        int row = Math.Max(0, groupRow);
+        void Goto(int index)
+        {
+            kb.Tick(t);
+            for (int i = 0; i < 40 && kb.Nav.Current?.Highlight != index; i++) { t += Ms(5); kb.Nav.Advance(t); }
+        }
+        void Press() { kb.OnDown(t); t += Ms(60); kb.OnUp(t); t += Ms(5); kb.Tick(t); }
+
+        kb.OnDown(t); t += Ms(60); kb.OnUp(t);
+        Goto(rowsFrom + row);
+        Dock(app, s, t, "2-reihen.png", "", keyboard: true, dir);
+        Press();
+        int key = groupRow >= 0 ? layout.Rows[row].Keys.FindIndex(k => k.IsGroup) : Math.Min(1, layout.Rows[row].Keys.Count - 1);
+        Goto(key);
+        Dock(app, s, t, "3-tasten.png", "", keyboard: true, dir);
+        if (groupRow >= 0)
+        {
+            Press();
+            Goto(Math.Min(1, (kb.Nav.Current?.Items.Count ?? 2) - 2));
+            Dock(app, s, t, "4-gruppe.png", "", keyboard: true, dir);
+        }
+    }
 
     private static void Dock(AppController app, AppSettings s, TimeSpan now, string file, string preview, bool keyboard, string dir)
     {

@@ -1,0 +1,48 @@
+{
+  "$schema": "../../schema/tastatur.schema.json",
+  "id": "medien-und-web",
+  "name": "Medien & Internet",
+  "description": "Musik und Videos steuern, Lieblingsseiten öffnen, im Browser blättern – ohne Schreiben.",
+  "author": "Mouse Scan Beispiele",
+  "version": "1.0",
+  "words": false,
+  "style": { "key": "#0F172A", "text": "#E2E8F0", "corner": 26, "gap": 10, "lights": true, "textScale": 1.1 },
+  "rows": [
+    {
+      "name": "Wiedergabe", "color": "#E11D48", "symbol": "▶",
+      "keys": [
+        { "label": "Pause / Weiter", "hotkey": "PlayPause", "icon": "⏯" },
+        { "label": "Lauter", "hotkey": "VolumeUp", "icon": "🔊", "repeat": true },
+        { "label": "Leiser", "hotkey": "VolumeDown", "icon": "🔉", "repeat": true },
+        { "label": "Stumm", "hotkey": "Mute", "icon": "🔇" },
+        { "label": "Vollbild", "hotkey": "F11", "icon": "⛶", "hint": "noch mal = zurück" }
+      ]
+    },
+    {
+      "name": "Browser", "color": "#0EA5E9", "symbol": "🌐",
+      "keys": [
+        { "label": "Zurück", "hotkey": "Alt+Links", "icon": "⬅" },
+        { "label": "Neu laden", "hotkey": "F5", "icon": "⟳" },
+        { "label": "Neuer Tab", "hotkey": "Mod+T", "icon": "➕" },
+        { "label": "Nächster Tab", "hotkey": "Strg+Tab", "icon": "⇥" },
+        { "label": "Tab schließen", "hotkey": "Mod+W", "icon": "✕", "color": "#7F1D1D" }
+      ]
+    },
+    {
+      "name": "Seiten", "color": "#10B981", "symbol": "★",
+      "keys": [
+        { "label": "Nachrichten", "url": "https://www.tagesschau.de", "icon": "📰" },
+        { "label": "Wetter", "url": "https://www.dwd.de", "icon": "⛅" },
+        { "label": "Lexikon", "url": "https://de.wikipedia.org", "icon": "📚" },
+        { "label": "Videos", "url": "https://www.youtube.com", "icon": "🎬" }
+      ]
+    },
+    {
+      "name": "Wechseln", "color": "#64748B", "symbol": "⇄",
+      "keys": [
+        { "label": "Klicken", "action": "mouse", "icon": "🖱", "hint": "auf dem Bildschirm" },
+        { "label": "Ausblenden", "action": "hide", "icon": "🙈", "hint": "ein Druck holt zurück" }
+      ]
+    }
+  ]
+}

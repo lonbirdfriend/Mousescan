@@ -374,7 +374,7 @@ internal sealed class DockView : UserControl
         object? charHi = levels.Count == 3 ? levels[2].Current?.Tag : null;
         bool scanningRows = levels.Count == 1;
         bool inRow = levels.Count >= 2;
-        bool wordsBand = s.Keyboard.WordPrediction;
+        bool wordsBand = kb.WordsShown;
 
         // Bänder in Scan-Reihenfolge von oben nach unten: Befehle (Feld 0) · Wörter · Farbzeilen.
         // In der Tasten-/Buchstabenebene wächst die gewählte Zeile, die anderen werden schmal.
@@ -383,10 +383,12 @@ internal sealed class DockView : UserControl
         var layout = kb.ActiveLayout;
         bool shaped = layout.KeyboardShape;
         // Ampelfarben nur bei der Wortampel; QWERTZ hat eigene Reihenfarben (farbenblind-sicher auf Wunsch).
-        bool ampel = s.Keyboard.Kind == KeyboardKind.Wortampel && !shaped;
+        bool ampel = s.Keyboard.Kind == KeyboardKind.Wortampel && !shaped && layout.SourceFile == null;   // eigene Tastaturen behalten ihre Farben
         double maxUnits = shaped ? layout.Rows.Max(r => r.Units) : 0;
         for (int r = 0; r < layout.Rows.Count; r++)
-            bands.Add((new RowTag(r), inRow ? (Equals(selRow, new RowTag(r)) ? 2.4 : 0.5) : 1.0));
+            bands.Add((new RowTag(r), inRow ? (Equals(selRow, new RowTag(r)) ? 2.4 : 0.5) : layout.Rows[r].Height));
+        var style = layout.Style;
+        bool lights = style?.Lights ?? true;
 
         double bodyH = Math.Max(120, ViewH - HeaderDip - 14);
         double unit = bodyH / bands.Sum(b => b.Weight);
@@ -405,18 +407,28 @@ internal sealed class DockView : UserControl
             {
                 var lr = layout.Rows[t.Row];
                 string color = Views.Theme.RowColor(s, t.Row, lr.Color, ampel);
-                band = Band(color, Views.Theme.RowShape(t.Row), isHi || isSel, opacity, bandH, shaped ? 100 : null);
-                Panel content = (UniformGrid)band.Children[1];
+                band = Band(color, lr.Symbol ?? Views.Theme.RowShape(t.Row), isHi || isSel, opacity, bandH, !lights ? 0 : shaped ? 100 : null);
+                Panel content = (UniformGrid)band.Children[^1];
                 if (shaped) content = KeyGrid(band, lr, maxUnits);
-                double keyFont = Math.Clamp(bandH * 0.5, 12, 72);
-                double charFont = Math.Clamp(bandH * 0.62, 18, 110);
+                double scale = style?.TextScale ?? 1;
+                double keyFont = Math.Clamp(bandH * 0.5, 12, 72) * scale;
+                double charFont = Math.Clamp(bandH * 0.62, 18, 110) * scale;
+                // Geöffnete Gruppe: Sie bekommt die ganze Reihe – Gruppen haben oft mehr Tasten als ein Buchstabenfeld.
+                if (selKey is KeyTag open && open.Row == t.Row && lr.Keys[open.Key].IsGroup)
+                {
+                    var gc = GroupCard(kb, layout, lr, lr.Keys[open.Key].Color ?? color, charFont);
+                    if (content is Grid g) Grid.SetColumnSpan(gc, Math.Max(1, g.ColumnDefinitions.Count - 1));
+                    content.Children.Add(gc);
+                }
+                else
                 for (int k = 0; k < lr.Keys.Count; k++)
                 {
                     var keyTag = new KeyTag(t.Row, k);
+                    var def = lr.Keys[k];
                     Control card = Equals(selKey, keyTag)
-                        ? CharsCard(kb, lr.Keys[k], t.Row, k, color, charHi, charFont)
-                        : Card(kb.KeyCaption(lr.Keys[k]), lr.Keys[k].Number, color, Equals(keyHi, keyTag), keyFont,
-                            active: lr.Keys[k].Action == KeyAction.Shift && kb.ShiftActive);
+                        ? CharsCard(kb, def, t.Row, k, color, charHi, charFont)
+                        : Card(kb.KeyCaption(def), def.Number, def.Color ?? color, Equals(keyHi, keyTag), keyFont,
+                            active: def.Action == KeyAction.Shift && kb.ShiftActive, look: Look(layout, lr, def));
                     if (selKey != null && !Equals(selKey, keyTag)) card.Opacity = 0.35;   // Buchstabenebene: Rest zurücknehmen
                     if (shaped) Grid.SetColumn(card, k + (lr.Indent > 0 ? 1 : 0));
                     content.Children.Add(card);
@@ -464,8 +476,9 @@ internal sealed class DockView : UserControl
         double rest = maxUnits - row.Units;
         if (rest > 0.01) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(rest, GridUnitType.Star) });
         Grid.SetColumn(grid, 1);
-        band.Children.RemoveAt(1);
-        band.Children.Insert(1, grid);
+        int i = band.Children.Count - 1;   // der Tastenbereich ist immer das letzte Kind (ohne Licht: das einzige)
+        band.Children.RemoveAt(i);
+        band.Children.Insert(i, grid);
         return grid;
     }
 
@@ -488,7 +501,7 @@ internal sealed class DockView : UserControl
             Text = shape, FontSize = d * 0.42, FontWeight = FontWeight.Bold, Foreground = Ui.ContrastText(color),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         });
-        band.Children.Add(light);
+        if (lightColumn != 0) band.Children.Add(light);   // 0 = Tastatur ohne Lichter
 
         var content = new UniformGrid { Rows = 1 };
         Grid.SetColumn(content, 1);
@@ -523,6 +536,49 @@ internal sealed class DockView : UserControl
             Background = _t.SurfaceAlt, BorderBrush = Ui.Brush(color), BorderThickness = new Thickness(3),
             Child = grid,
         };
+    }
+
+    /// <summary>Eine geöffnete Gruppe einer eigenen Tastatur: die Tasten der gerade laufenden Ebene (beliebig tief).</summary>
+    private Control GroupCard(KeyboardController kb, KeyboardLayout layout, LayoutRow row, string color, double font)
+    {
+        var lvl = kb.Nav.Current;
+        var grid = new UniformGrid { Rows = 1, Margin = new Thickness(2) };
+        if (lvl != null)
+        {
+            var items = lvl.Items.Select((it, i) => (it, i)).Where(x => !x.it.IsNeutral).ToList();
+            double f = font * (items.Count > 6 ? 0.6 : items.Count > 4 ? 0.75 : 1);
+            foreach (var (it, i) in items)
+            {
+                var def = (it.Tag as GroupKeyTag)?.Def;
+                string caption = def != null && def.Chars.Count == 1 && def.Label.Length == 0 ? kb.LabelChar(def.Chars[0]) : it.Label;
+                grid.Children.Add(Card(caption, null, it.Color ?? color, lvl.Highlight == i, f, accentStripe: false, tight: true,
+                    look: def != null ? Look(layout, row, def) : null));
+            }
+        }
+        return new Border
+        {
+            Margin = new Thickness(3), CornerRadius = new CornerRadius(14),
+            Background = _t.SurfaceAlt, BorderBrush = Ui.Brush(color), BorderThickness = new Thickness(3),
+            Child = grid,
+        };
+    }
+
+    /// <summary>Aussehen einer Taste aus der Tastatur-Datei (Taste vor Reihe vor Tastatur). Null = gewohnte Darstellung.</summary>
+    private static KeyLook? Look(KeyboardLayout layout, LayoutRow row, LayoutKey key)
+    {
+        var st = layout.Style;
+        if (st == null && row.KeyColor == null && row.TextColor == null && key.Color == null && key.TextColor == null
+            && key.Icon == null && key.Image == null && key.Hint == null) return null;
+        return new KeyLook(
+            Fill: key.Color ?? row.KeyColor ?? st?.Key,
+            Fore: key.TextColor ?? row.TextColor ?? st?.Text,
+            Icon: key.Icon,
+            Image: key.Image != null ? LayoutValidator.ResolveImage(layout, key.Image) : null,
+            Hint: key.Hint,
+            Font: st?.Font,
+            Corner: st?.Corner,
+            Gap: st?.Gap,
+            Stripe: st?.Stripes ?? true);
     }
 
     /// <summary>Befehle und ihre Untermenüs als große Kacheln.</summary>
@@ -754,19 +810,52 @@ internal sealed class DockView : UserControl
     /// Markiert: weiße Fläche, schwarze Schrift, schwarz-weißer Doppelrahmen, Ablaufbalken unten.
     /// </summary>
     private Border Card(string text, string? badge, string? accentColor, bool hi, double fontSize,
-        bool dim = false, bool accentStripe = true, bool tight = false, bool active = false)
+        bool dim = false, bool accentStripe = true, bool tight = false, bool active = false, KeyLook? look = null)
     {
         var grid = new Grid();
+        if (look != null && !look.Stripe) accentStripe = false;
+        // Eigene Schriftfarbe gilt nur ohne Markierung – die Markierung sieht überall gleich aus.
+        IBrush fore = hi ? _t.HiText : dim ? _t.TextDim : look?.Fore != null ? Ui.Brush(look.Fore) : _t.Text;
+        var label = new TextBlock
+        {
+            Text = text, FontSize = fontSize, FontWeight = FontWeight.SemiBold,
+            Foreground = fore, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        if (look?.Font is { } font) label.FontFamily = new FontFamily(font + ", " + FontFamily.Name);
+        Control content = label;
+        if (look != null && (look.Icon != null || look.Image != null || look.Hint != null))
+        {
+            // Flache Reihen: Symbol neben dem Text, sonst darüber.
+            bool flat = fontSize < 50;
+            var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Orientation = flat ? Orientation.Horizontal : Orientation.Vertical };
+            if (look.Image != null && LoadImage(look.Image) is { } img)
+                stack.Children.Add(new Image { Source = img, Height = fontSize * (flat ? 1.1 : 1.6), Margin = flat ? new Thickness(0, 0, 8, 0) : new Thickness(0, 2, 0, 2) });
+            else if (look.Icon != null && look.Icon != text)
+                stack.Children.Add(new TextBlock
+                {
+                    Text = look.Icon, FontSize = fontSize * (flat ? 0.95 : 1.3), Foreground = fore, HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center, Margin = flat ? new Thickness(0, 0, 8, 0) : new Thickness(0),
+                });
+            if (text.Length > 0)
+            {
+                if (stack.Children.Count > 0 && !flat) label.FontSize = fontSize * 0.62;
+                label.VerticalAlignment = VerticalAlignment.Center;
+                stack.Children.Add(label);
+            }
+            if (look.Hint != null && !flat)
+                stack.Children.Add(new TextBlock
+                {
+                    Text = look.Hint, FontSize = fontSize * 0.34, Foreground = fore, Opacity = 0.75,
+                    HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center,
+                });
+            content = stack;
+        }
         grid.Children.Add(new Viewbox
         {
             // Oben Platz für den Farbstreifen – sonst verdeckt er in niedrigen Zeilen die Umlaut-Punkte (Ä Ö Ü).
             Margin = tight ? new Thickness(4, accentStripe && accentColor != null ? 5 : 1, 4, 1) : new Thickness(12, accentStripe && accentColor != null ? 6 : 2, 12, 2),
             StretchDirection = StretchDirection.DownOnly,
-            Child = new TextBlock
-            {
-                Text = text, FontSize = fontSize, FontWeight = FontWeight.SemiBold,
-                Foreground = hi ? _t.HiText : dim ? _t.TextDim : _t.Text,
-            },
+            Child = content,
         });
         if (!string.IsNullOrEmpty(badge))
             grid.Children.Add(new TextBlock
@@ -785,16 +874,17 @@ internal sealed class DockView : UserControl
         var inner = new Border
         {
             // „Eingerastet“ (⇧ an): Fläche in der Akzentfarbe – so sieht man, dass groß geschrieben wird.
-            Background = hi ? _t.HiFill : active && accentColor != null ? Ui.Brush(accentColor) : dim ? Brushes.Transparent : _t.Surface,
+            Background = hi ? _t.HiFill : active && accentColor != null ? Ui.Brush(accentColor) : dim ? Brushes.Transparent
+                : look?.Fill != null ? Ui.Brush(look.Fill) : _t.Surface,
             BorderBrush = hi ? _t.HiInner : _t.Border,
             BorderThickness = new Thickness(hi ? (tight ? 3 : 4) : 1),
-            CornerRadius = new CornerRadius(11),
+            CornerRadius = new CornerRadius(look?.Corner is { } c ? Math.Max(0, c - 3) : 11),
             Child = grid,
         };
         var outer = new Border
         {
-            Margin = new Thickness(3),
-            CornerRadius = new CornerRadius(14),
+            Margin = new Thickness(look?.Gap is { } g ? g / 2 : 3),
+            CornerRadius = new CornerRadius(look?.Corner ?? 14),
             BorderThickness = new Thickness(hi ? (tight ? 2 : 3) : 0),
             BorderBrush = hi ? _t.HiOuter : null,
             Child = inner,
@@ -802,6 +892,29 @@ internal sealed class DockView : UserControl
         if (hi) AttachStepBar(grid, outer, slim: tight);
         return outer;
     }
+
+    private static readonly Dictionary<string, IImage?> Images = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Bild einer Taste laden (einmal, dann aus dem Zwischenspeicher). Fehlt es, bleibt die Taste ohne Bild.</summary>
+    private static IImage? LoadImage(string path)
+    {
+        if (Images.TryGetValue(path, out var cached)) return cached;
+        IImage? img = null;
+        try
+        {
+            if (File.Exists(path))
+            {
+                using var fs = File.OpenRead(path);
+                img = Avalonia.Media.Imaging.Bitmap.DecodeToHeight(fs, 256);
+            }
+        }
+        catch (Exception ex) { MouseScan.Mac.Services.Log.Error("Tastenbild " + path, ex); }
+        Images[path] = img;
+        return img;
+    }
+
+    /// <summary>Tastenbilder neu laden (nach Änderungen an den Tastatur-Dateien).</summary>
+    public static void ForgetImages() => Images.Clear();
 
     /// <summary>Ablaufbalken: zeigt, wann die Markierung weiterspringt (hilft beim Timing).</summary>
     private void AttachStepBar(Panel host, Control measure, bool slim)
@@ -847,3 +960,7 @@ internal sealed class DockWindow : Window
     public void Tick(AppController app, DockState st) => _view.Tick(app, st);
     public void Render(AppController app, DockState st, AppSettings s) => _view.Render(app, st, s);
 }
+
+/// <summary>Aussehen einer Taste aus einer eigenen Tastatur-Datei.</summary>
+internal sealed record KeyLook(string? Fill, string? Fore, string? Icon, string? Image, string? Hint, string? Font,
+    double? Corner, double? Gap, bool Stripe);

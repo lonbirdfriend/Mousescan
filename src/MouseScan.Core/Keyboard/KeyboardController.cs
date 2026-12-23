@@ -9,6 +9,8 @@ namespace MouseScan.Core.Keyboard;
 public sealed record RowTag(int Row);
 public sealed record KeyTag(int Row, int Key);
 public sealed record CharTag(int Row, int Key, int Char);
+/// <summary>Taste in einer Gruppe einer eigenen Tastatur (beliebig tief): Reihe und Taste der obersten Gruppe, dazu der Weg.</summary>
+public sealed record GroupKeyTag(int Row, int Key, string Path, LayoutKey Def);
 public sealed record SuggestionTag(int Index);
 public sealed record CommandTag(MenuItem Item);
 public sealed class SuggestionsRowTag { public static readonly SuggestionsRowTag I = new(); }
@@ -113,6 +115,10 @@ public sealed class KeyboardController
     public event Action? Changed;
     public event Action<string>? TypeText;
     public event Action<KeyCommand>? Command;
+    /// <summary>Tastenkürzel einer eigenen Tastatur (z. B. Strg+C).</summary>
+    public event Action<KeyChord>? Hotkey;
+    /// <summary>Webseite/E-Mail öffnen (nur http, https, mailto – geprüft).</summary>
+    public event Action<string>? OpenUrl;
     public event Action? SwitchToMouseRequested;
     public event Action? SleepRequested;
 
@@ -242,6 +248,7 @@ public sealed class KeyboardController
     {
         if (key.Action == KeyAction.Shift) return _capsLock ? "⇪ fest" : _shift ? "⇧ groß" : "⇧";
         if (!string.IsNullOrEmpty(key.Label)) return key.Label;
+        if (key.Chars.Count == 0) return key.DisplayLabel;
         if (key.Chars.Count == 1)
         {
             if (_shift && key.Shift != null) return key.Shift;
@@ -310,7 +317,7 @@ public sealed class KeyboardController
             },
         };
         var snapshot = Suggestions.ToList();
-        if (Settings.Keyboard.WordPrediction)
+        if (WordsShown)
             items.Add(new ScanItem
             {
                 Label = "Wörter", Color = "#2563EB", Tag = SuggestionsRowTag.I, ChildStepFactor = ListFactor,
@@ -340,6 +347,9 @@ public sealed class KeyboardController
 
     private double ListFactor => Settings.Tempo.ListPercent / 100.0;
 
+    /// <summary>Band mit Wortvorschlägen: wie eingestellt – außer die Tastatur legt es selbst fest.</summary>
+    public bool WordsShown => _layout.Words ?? Settings.Keyboard.WordPrediction;
+
     private IReadOnlyList<ScanItem> KeyItems(KeyboardLayout layout, int row)
     {
         var lr = layout.Rows[row];
@@ -349,7 +359,9 @@ public sealed class KeyboardController
             int key = k;
             var def = lr.Keys[k];
             var tag = new KeyTag(row, key);
-            if (def.Action == KeyAction.Shift)
+            if (CustomItem(def, lr.Color, tag, row, key, k.ToString()) is { } custom)
+                list.Add(custom);
+            else if (def.Action == KeyAction.Shift)
                 list.Add(new ScanItem { Label = KeyCaption(def), Speak = def.Speak ?? "Umschalten", Color = lr.Color, Tag = tag, After = AfterAction.Root, Execute = CycleShift });
             else if (def.Action == KeyAction.Layer)
                 list.Add(new ScanItem { Label = KeyCaption(def), Speak = def.Speak, Color = lr.Color, Tag = tag, After = AfterAction.Root, Execute = () => SetLayer(def.Layer) });
@@ -373,6 +385,61 @@ public sealed class KeyboardController
                 });
         }
         return list;
+    }
+
+    /// <summary>Tasten eigener Tastaturen: Text, Tastenkürzel, Webseite, Gruppe, Klicken, Ausblenden.
+    /// null = keine solche Taste (dann gelten die gewohnten Arten: Zeichen, Befehl, Umschalt, Ebene).</summary>
+    private ScanItem? CustomItem(LayoutKey def, string rowColor, object tag, int row, int key, string path, bool stay = false)
+    {
+        string color = def.Color ?? rowColor;
+        var after = stay ? AfterAction.Stay : AfterAction.Root;
+        string label = def.Icon != null && string.IsNullOrEmpty(def.Label) && def.Text == null ? def.Icon : KeyCaption(def);
+        if (def.IsGroup)
+            return new ScanItem
+            {
+                Label = label, Speak = def.Speak ?? def.DisplayLabel, Badge = def.Number, Color = color, Tag = tag,
+                ChildStepFactor = Settings.Tempo.KeyPercent / 100.0,
+                Children = () => def.Group!.Select((g, i) =>
+                {
+                    var gt = new GroupKeyTag(row, key, path + "." + i, g);
+                    return CustomItem(g, color, gt, row, key, gt.Path, stay: def.Stay) ?? PlainGroupItem(g, color, gt, def.Stay);
+                }).ToList(),
+            };
+        if (def.Text != null)
+            return new ScanItem { Label = label, Speak = def.Speak ?? def.Text, Badge = def.Number, Color = color, Tag = tag, After = after, Execute = () => TypeString(def.Text) };
+        if (def.Hotkey != null && KeyChord.Parse(def.Hotkey) is { } chord)
+            return new ScanItem { Label = label, Speak = def.Speak ?? def.DisplayLabel, Badge = def.Number, Color = color, Tag = tag, Repeat = def.Repeat, After = after, Execute = () => { _autoSpace = false; Hotkey?.Invoke(chord); } };
+        if (def.Url != null)
+            return new ScanItem { Label = label, Speak = def.Speak ?? def.DisplayLabel, Badge = def.Number, Color = color, Tag = tag, After = AfterAction.Close, Execute = () => { if (LayoutValidator.IsAllowedUrl(def.Url)) OpenUrl?.Invoke(def.Url); } };
+        if (def.Action == KeyAction.Mouse)
+            return new ScanItem { Label = label, Speak = def.Speak ?? "Klicken", Color = color, Tag = tag, Execute = () => { Nav.Close(); SwitchToMouseRequested?.Invoke(); } };
+        if (def.Action == KeyAction.Hide)
+            return new ScanItem { Label = label, Speak = def.Speak ?? "Ausblenden", Color = color, Tag = tag, Execute = () => { Nav.Close(); SleepRequested?.Invoke(); } };
+        // Gewohnte Tastenarten in einer Gruppe
+        return null;
+    }
+
+    /// <summary>Zeichen, Befehle, Umschalten und Ebenen innerhalb einer Gruppe.</summary>
+    private ScanItem PlainGroupItem(LayoutKey g, string color, GroupKeyTag tag, bool stay)
+    {
+        var after = stay ? AfterAction.Stay : AfterAction.Root;
+        string c = g.Color ?? color;
+        if (g.Action == KeyAction.Shift) return new ScanItem { Label = KeyCaption(g), Speak = g.Speak ?? "Umschalten", Color = c, Tag = tag, After = AfterAction.Root, Execute = CycleShift };
+        if (g.Action == KeyAction.Layer) return new ScanItem { Label = KeyCaption(g), Speak = g.Speak, Color = c, Tag = tag, After = AfterAction.Root, Execute = () => SetLayer(g.Layer) };
+        if (g.Command is { } cmd) return new ScanItem { Label = g.DisplayLabel, Speak = g.Speak, Color = c, Tag = tag, Repeat = g.Repeat, After = after, Execute = () => ExecCommand(cmd) };
+        if (g.Chars.Count == 1) return new ScanItem { Label = KeyCaption(g), Speak = g.Speak ?? SpeakChar(g.Chars[0]), Color = c, Tag = tag, After = after, Execute = () => TypeKey(g) };
+        // mehrere Zeichen: jedes einzeln wählbar
+        return new ScanItem
+        {
+            Label = g.DisplayLabel, Speak = g.Speak ?? string.Join(" ", g.Chars), Color = c, Tag = tag,
+            ChildStepFactor = Settings.Keyboard.CharStepPercent / 100.0,
+            Children = () => g.Chars.Select((ch, i) => new ScanItem
+            {
+                Label = ch, Speak = SpeakChar(ch), Color = c,
+                Tag = new GroupKeyTag(tag.Row, tag.Key, tag.Path + "." + i, new LayoutKey { Chars = { ch } }),
+                After = after, Execute = () => TypeChar(ch),
+            }).ToList(),
+        };
     }
 
     private IReadOnlyList<ScanItem> CommandItems(IReadOnlyList<MenuItem> items, bool inSub = false) =>

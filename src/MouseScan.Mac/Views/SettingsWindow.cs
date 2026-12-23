@@ -20,7 +20,7 @@ using MouseScan.Mac.Services;
 namespace MouseScan.Mac.Views;
 
 /// <summary>Einstellungen für Assistierende. Arbeitet auf einer Kopie, gespeichert wird erst mit „Speichern“.</summary>
-internal sealed class SettingsWindow : Window
+internal sealed partial class SettingsWindow : Window
 {
     private readonly AppSettings _s;
     private readonly ISwitchHub _hub;
@@ -33,12 +33,15 @@ internal sealed class SettingsWindow : Window
     private readonly TabControl _tabs;
     private TextBlock _switchName = null!;
 
-    public SettingsWindow(AppSettings working, IReadOnlyList<KeyboardLayout> layouts, ISwitchHub hub, Action<AppSettings> apply)
+    public SettingsWindow(AppSettings working, IReadOnlyList<KeyboardLayout> layouts, ISwitchHub hub, Action<AppSettings> apply,
+        MouseScan.Core.Input.InputRouter? router = null, IReadOnlyList<LayoutProblem>? layoutProblems = null)
     {
         _s = working;
         _hub = hub;
         _layouts = layouts;
         _apply = apply;
+        _router = router ?? new MouseScan.Core.Input.InputRouter(working.Controllers);
+        _layoutProblems = layoutProblems ?? Array.Empty<LayoutProblem>();
 
         Title = "Mouse Scan – Einstellungen";
         Width = 820;
@@ -52,6 +55,7 @@ internal sealed class SettingsWindow : Window
         _tabs.Items.Add(Tab("Taster", BuildSwitch()));
         _tabs.Items.Add(Tab("Bedienung & Tempo", BuildTiming()));
         _tabs.Items.Add(Tab("Tastatur", BuildKeyboard()));
+        _tabs.Items.Add(Tab("Geräte", BuildDevices()));
         _tabs.Items.Add(Tab("Klicken", BuildMouse()));
         _tabs.Items.Add(Tab("Menüs", BuildMenus()));
         _tabs.Items.Add(Tab("Rückmeldung", BuildFeedback()));
@@ -94,10 +98,10 @@ internal sealed class SettingsWindow : Window
         var idle = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
         idle.Tick += (_, _) => { if ((DateTime.Now - lastActivity).TotalMinutes >= 10) Close(); };
         idle.Start();
-        Closed += (_, _) => { _lampTimer.Stop(); idle.Stop(); _hub.CancelLearn(); };
+        Closed += (_, _) => { _lampTimer.Stop(); idle.Stop(); _hub.CancelLearn(); StopDevices(); };
     }
 
-    /// <summary>Gewählter Reiter (0 = Taster … 7 = Hilfe).</summary>
+    /// <summary>Gewählter Reiter (0 = Taster, 2 = Tastatur, 3 = Geräte … 8 = Hilfe).</summary>
     public int SelectedTab
     {
         get => _tabs.SelectedIndex;
@@ -242,8 +246,10 @@ internal sealed class SettingsWindow : Window
         p.Children.Add(Small("QWERTZ: Erst läuft die Reihe, dann jede Taste einzeln. Gewohnt, aber mehr Schritte."));
         p.Children.Add(Small("Morse: Ohne Warten auf eine Markierung – ein Baum zeigt, wohin Punkt und Strich führen. Kurze Pause schreibt den Buchstaben. Lange halten: Leerzeichen, Löschen, Wörter und alle anderen Befehle laufen, Loslassen nimmt."));
 
-        Combo(p, "Layout der Wortampel", LayoutStore.WortampelLayouts(_layouts).Select(l => (l.Id, l.Name)).ToArray(), () => _s.Keyboard.LayoutId, v => _s.Keyboard.LayoutId = v);
-        p.Children.Add(Small($"Eigene Layouts als JSON in {AppPaths.LayoutsDir} ablegen (Vorlage: README)."));
+        Combo(p, "Layout (Wortampel und eigene Tastaturen)", LayoutStore.WortampelLayouts(_layouts)
+            .Select(l => (l.Id, l.Name + (l.SourceFile != null ? "  (eigene" + (l.Author != null ? ", von " + l.Author : "") + ")" : ""))).ToArray(),
+            () => _s.Keyboard.LayoutId, v => _s.Keyboard.LayoutId = v);
+        CustomKeyboards(p);
         p.Children.Add(Small("Das Tempo von Zeilen, Tasten und Buchstaben steht unter „Bedienung & Tempo“."));
 
         Combo(p, "Morse-Tempo", MorseSettings.TempoNames, () => _s.Keyboard.Morse.Tempo, v => _s.Keyboard.Morse.Tempo = v);

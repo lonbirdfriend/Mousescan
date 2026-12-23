@@ -15,6 +15,8 @@ public sealed class AppSettings
     public const int CurrentSchema = 3;
     public int SchemaVersion { get; set; } = CurrentSchema;
     public SwitchSettings Switch { get; set; } = new();
+    /// <summary>Zusätzliche Eingänge: weitere Taster, Joysticks, Stufen, eigene Geräte.</summary>
+    public MouseScan.Core.Input.ControllerSettings Controllers { get; set; } = new();
     public TimingSettings Timing { get; set; } = new();
     public KeyboardSettings Keyboard { get; set; } = new();
     public MouseSettings Mouse { get; set; } = new();
@@ -150,6 +152,8 @@ public sealed class AppSettings
         Tempo.RowPercent = TempoSettings.Clamp(Tempo.RowPercent);
         Tempo.KeyPercent = TempoSettings.Clamp(Tempo.KeyPercent);
         Menus.Normalize();
+        Controllers ??= new();
+        Controllers.Normalize();
         return this;
     }
 }

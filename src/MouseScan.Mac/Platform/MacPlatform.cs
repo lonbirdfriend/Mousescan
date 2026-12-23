@@ -1,4 +1,5 @@
 using System.IO.Pipes;
+using MouseScan.Core.Input;
 using MouseScan.Core.Scanning;
 using MouseScan.Core.Settings;
 using MouseScan.Mac.Native;
@@ -6,19 +7,60 @@ using MouseScan.Mac.Services;
 
 namespace MouseScan.Mac.Platform;
 
-/// <summary>Der Taster unter macOS: Event-Tap aus MouseScan.Mac.Native hinter der Schnittstelle der Fenster.</summary>
+/// <summary>
+/// Der Taster unter macOS: Event-Tap aus MouseScan.Mac.Native hinter der Schnittstelle der Fenster.
+/// „Gedrückt“ ist der Taster, solange einer seiner Wege gedrückt ist: die eingestellte Taste, ein Controller-Eingang
+/// mit der Aufgabe „Taster“ (Router) oder ein Gerät/Programm über die Schnittstelle.
+/// </summary>
 internal sealed class MacSwitchHub : ISwitchHub
 {
     private readonly MacSwitchTap _tap;
+    private bool _tapDown, _routedDown, _externalDown, _published;
 
     public MacSwitchHub(MacSwitchTap tap)
     {
         _tap = tap;
-        _tap.Switch += (down, t) => RawSwitch?.Invoke(down, t);
+        _tap.Switch += (down, t) => { _tapDown = down; Publish(t); };
+        _tap.Signal += (id, name, down, t) =>
+        {
+            Router?.Describe(new SignalInfo(id, name, SignalKind.Button));
+            Signal?.Invoke(id, down ? 1 : 0, t);
+        };
     }
 
-    public bool RawDown => _tap.RawDown;
+    public bool RawDown => _published;
     public event Action<bool, TimeSpan>? RawSwitch;
+
+    /// <summary>Signal eines zusätzlichen Eingangs (Taste, Maustaste) – für den <see cref="InputRouter"/>. UI-Thread.</summary>
+    public event Action<string, double, TimeSpan>? Signal;
+
+    /// <summary>Der Router entscheidet, welche zusätzlichen Eingänge gebraucht werden.</summary>
+    public InputRouter? Router { get; set; }
+
+    /// <summary>Zuordnungen geändert, Monitor/Einlernen an oder aus: dem Event-Tap sagen, was er melden soll.</summary>
+    public void UpdateBindings()
+    {
+        var r = Router;
+        var bound = r == null ? Enumerable.Empty<string>()
+            : r.Bindings.Where(b => b.Enabled && b.Role != InputRole.None
+                && (b.Signal.StartsWith("key:", StringComparison.Ordinal) || b.Signal.StartsWith("mouse:", StringComparison.Ordinal)))
+                .Select(b => b.Signal).ToList();
+        _tap.ConfigureExtras(bound, r != null && r.Monitoring, r != null && r.Learning);
+    }
+
+    /// <summary>Zusätzlicher Eingang mit der Aufgabe „Taster“ (vom Router).</summary>
+    public void Routed(bool down, TimeSpan at) { _routedDown = down; Publish(at); }
+
+    /// <summary>Taster von außen (Pipe, Netzwerk, seriell).</summary>
+    public void External(bool down, TimeSpan at) { _externalDown = down; Publish(at); }
+
+    private void Publish(TimeSpan at)
+    {
+        bool down = _tapDown || _routedDown || _externalDown;
+        if (down == _published) return;
+        _published = down;
+        RawSwitch?.Invoke(down, at);
+    }
     public void BeginLearn(Action<LearnedSwitch> callback) => _tap.BeginLearn((k, c, n) => callback(new LearnedSwitch(k, c, n)));
     public void CancelLearn() => _tap.CancelLearn();
     public void ApplySettings(AppSettings s) => _tap.Configure(s);
@@ -54,7 +96,8 @@ internal sealed class MacFeedbackHub : IFeedback, IDisposable
 
 /// <summary>
 /// Lokale Schnittstelle für andere Programme (nur aktueller Benutzer) – wie unter Windows:
-/// <c>MouseScan --signal tap</c> oder ein Skript schreibt down | up | tap | pause | settings | mouse | keyboard | sleep.
+/// <c>MouseScan --signal tap</c> oder ein Skript schreibt Zeilen des Signal-Protokolls: down | up | tap,
+/// <c>&lt;gerät&gt; down|up|0.7</c>, <c>action pause|settings|mouse|keyboard|sleep|…</c> (siehe docs/ERWEITERN.md).
 /// Unter macOS ist die „Named Pipe“ von .NET ein Unix-Socket im temporären Ordner.
 /// </summary>
 internal sealed class PipeBridge : IDisposable
@@ -78,8 +121,9 @@ internal sealed class PipeBridge : IDisposable
                 string? line;
                 while ((line = await reader.ReadLineAsync(_cts.Token)) != null)
                 {
-                    var cmd = line.Trim().ToLowerInvariant();
-                    if (cmd.Length > 0 && cmd.Length < 32) Command?.Invoke(cmd);
+                    // Die Zeile geht unverändert an das Protokoll (SignalProtocol) – Namen eigener Geräte inklusive.
+                    var cmd = line.Trim();
+                    if (cmd.Length > 0 && cmd.Length <= 200) Command?.Invoke(cmd);
                 }
             }
             catch (OperationCanceledException) { break; }

@@ -23,6 +23,9 @@ public interface ISwitchHub
 
     /// <summary>Einstellungen übernehmen (welcher Taster abgefangen wird).</summary>
     void ApplySettings(AppSettings s);
+
+    /// <summary>Controller-Zuordnungen, Monitor oder Einlernen geändert: zusätzliche Eingänge neu einstellen.</summary>
+    void UpdateBindings() { }
 }
 
 /// <summary>Taster-Ersatz ohne Funktion – für Bilder und das Ausprobieren der Fenster unter Windows.</summary>
