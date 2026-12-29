@@ -126,7 +126,8 @@ Die Mac-Fassung ist neu und noch wenig erprobt – Rückmeldungen dazu sind beso
 1. Taster **kurz tippen** – eine senkrechte Linie läuft nach rechts.
 2. **Drücken**, wenn sie auf dem Ziel ist – eine waagerechte Linie läuft nach unten.
 3. **Drücken**, wenn sie auf dem Ziel ist – **das Ziel steht**, der Mauszeiger bleibt dort. Liegt ein Knopf oder Link
-   knapp daneben, wird er grün eingerahmt und getroffen (Ziel-Magnet).
+   knapp daneben, wird er grün eingerahmt und getroffen (Ziel-Magnet). Liegt der Punkt schon in einem Feld – etwa der
+   Adressleiste –, bleibt er dort; nach dem Feinstellen einer Linie zieht der Magnet nur noch ganz knapp.
 4. **Noch einmal kurz drücken** – es wird geklickt (Linksklick).
 
 Die Linie bleibt genau dort stehen, wo sie beim Drücken ist. War sie schon zu weit: Taster **gedrückt halten** – sie
