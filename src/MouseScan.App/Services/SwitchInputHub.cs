@@ -20,7 +20,7 @@ namespace MouseScan.App.Services;
 internal sealed class SwitchInputHub : IDisposable
 {
     public static readonly UIntPtr InjectMagic = new(0x4D53_4B43);
-    private const uint WM_APP_UPDATE = 0x8001, WM_APP_REINSTALL = 0x8002, WM_QUIT = 0x0012;
+    private const uint WM_APP_UPDATE = 0x8001, WM_APP_REINSTALL = 0x8002, WM_APP_HID = 0x8003, WM_QUIT = 0x0012;
 
     private readonly Dispatcher _dispatcher;
     private readonly Func<TimeSpan> _clock;
@@ -49,6 +49,9 @@ internal sealed class SwitchInputHub : IDisposable
     private readonly RawHidInput _hid = new();
     private readonly DeviceSignalLearner _hidLearner = new();
     private bool _hidLearning, _hidHookDown;   // Hook-Thread
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(HidDirectReader.Item Item, TimeSpan At)> _directQueue = new();
+    /// <summary>Letzter Bericht direkt gelesener Geräte (Hook-Thread) – der Ruhezustand für das nächste Einlernen.</summary>
+    private readonly Dictionary<string, byte[]> _directState = new(StringComparer.OrdinalIgnoreCase);
     private volatile bool _hidReset;
     private readonly SerialLineInput _serial = new();
     private readonly DeviceSignalLearner _serialLearner = new();   // UI-Thread
@@ -65,7 +68,12 @@ internal sealed class SwitchInputHub : IDisposable
         _clock = clock ?? (() => sw.Elapsed);
         _kbProc = KeyboardProc;
         _mouseProc = MouseProc;
-        _hid.Report += OnHidReport;
+        _hid.Report += (dev, report) => OnHidReport(dev, report, _clock());
+        _hid.Direct.Received += item =>
+        {
+            _directQueue.Enqueue((item, _clock()));
+            PostThreadMessage(_threadId, WM_APP_HID, IntPtr.Zero, IntPtr.Zero);
+        };
         _serial.Lines += (port, lines) => _dispatcher.BeginInvoke(() => OnSerialLines(port, lines, _clock()), DispatcherPriority.Send);
     }
 
@@ -134,6 +142,7 @@ internal sealed class SwitchInputHub : IDisposable
             while (GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
             {
                 if (msg.message == WM_APP_UPDATE) { UpdateMouseHook(); UpdateHid(); continue; }
+                if (msg.message == WM_APP_HID) { DrainDirect(); continue; }
                 if (msg.message == WM_APP_REINSTALL) { Install(); continue; }
                 TranslateMessage(ref msg);
                 DispatchMessage(ref msg);
@@ -193,7 +202,12 @@ internal sealed class SwitchInputHub : IDisposable
         var sw = _settings.Switch;
         if (Learning)
         {
-            if (!_hidLearning) { _hidLearner.Reset(_clock()); _hidLearning = true; }
+            if (!_hidLearning)
+            {
+                _hidLearner.Reset(_clock());
+                foreach (var (key, state) in _directState) _hidLearner.Seed(key, state, true);
+                _hidLearning = true;
+            }
             _hid.Update(_ => true);
             return;
         }
@@ -206,10 +220,36 @@ internal sealed class SwitchInputHub : IDisposable
         else _hid.Update(null);
     }
 
-    /// <summary>Hook-Thread: ein HID-Bericht.</summary>
-    private void OnHidReport(RawHidInput.DeviceInfo dev, ReadOnlyMemory<byte> report)
+    /// <summary>Hook-Thread: Berichte der direkt gelesenen Geräte abholen.</summary>
+    private void DrainDirect()
     {
-        var now = _clock();
+        while (_directQueue.TryDequeue(out var q))
+        {
+            var dev = q.Item.Device;
+            if (q.Item.Data is not { } data)
+            {
+                _directState.Remove(dev.Key);
+                var sw = _settings.Switch;
+                if (sw.Source == SwitchSourceKind.HidDevice && string.Equals(sw.Device.Device, dev.Key, StringComparison.OrdinalIgnoreCase))
+                    ReleaseHid(q.At);
+                continue;
+            }
+            _directState[dev.Key] = data;
+            if (q.Item.State && _hidLearning) _hidLearner.Seed(dev.Key, data, true);
+            // Direkt gelesene Berichte beginnen immer mit der Berichtsnummer (0 = keine).
+            OnHidReport(dev with { Numbered = true }, data, q.At);
+        }
+    }
+
+    private void ReleaseHid(TimeSpan at)
+    {
+        _hidHookDown = false;
+        _dispatcher.BeginInvoke(() => { _hidDown = false; Publish(at); }, DispatcherPriority.Send);
+    }
+
+    /// <summary>Hook-Thread: ein HID-Bericht.</summary>
+    private void OnHidReport(RawHidInput.DeviceInfo dev, ReadOnlyMemory<byte> report, TimeSpan now)
+    {
         if (_hidLearning && Learning)
         {
             var found = _hidLearner.Feed(dev.Key, report.Span, dev.Numbered, now);
@@ -265,7 +305,6 @@ internal sealed class SwitchInputHub : IDisposable
     /// <summary>Gamepad/Xbox Adaptive Controller abfragen (~60×/s vom Haupttakt).</summary>
     public void PollGamepad()
     {
-        if (!_xinputAvailable) return;
         bool wantSignals = Router?.Wants("xinput:") == true;
         // Neu eingesteckte HID-Geräte gelegentlich nachmelden (beim Einlernen und bei einem Geräte-Taster).
         if ((Learning || _settings.Switch.Source == SwitchSourceKind.HidDevice) && DateTime.UtcNow >= _nextHidScan)
@@ -274,7 +313,7 @@ internal sealed class SwitchInputHub : IDisposable
             PostThreadMessage(_threadId, WM_APP_UPDATE, IntPtr.Zero, IntPtr.Zero);
         }
         bool wantPad = _settings.Switch.Source == SwitchSourceKind.Gamepad || Learning || wantSignals;
-        if (!wantPad) return;
+        if (!wantPad || !_xinputAvailable) return;
         int buttons = 0;
         var now = _clock();
         try

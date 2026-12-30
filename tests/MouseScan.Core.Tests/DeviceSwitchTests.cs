@@ -104,6 +104,28 @@ public sealed class DeviceSwitchTests
         Assert.False(s.Read("vendor", new byte[] { 0x00, 0x08 }));
     }
 
+    /// <summary>Echte Aufzeichnung einer DIPAX-Box (IO-Warrior24): in Ruhe fa ff, gedrückt fa df, meldet nur Änderungen.</summary>
+    [Fact]
+    public void Dipax_box_with_io_warrior_is_learned_the_right_way_round_from_its_rest_state()
+    {
+        const string box = "VID_07C0&PID_1501&MI_00";
+        byte[] rest = { 0x00, 0xFA, 0xFF }, pressed = { 0x00, 0xFA, 0xDF };
+        var l = new DeviceSignalLearner();
+        for (int round = 0; round < 2; round++)   // Einrichtung: drücken und zum Bestätigen noch einmal
+        {
+            l.Reset(Ms(round * 5000));
+            l.Seed(box, rest, true);
+            Assert.Null(l.Feed(box, pressed, true, Ms(round * 5000 + 1885)));
+            var s = l.Feed(box, rest, true, Ms(round * 5000 + 2085));
+            Assert.NotNull(s);
+            Assert.True(s!.ActiveLow);
+            Assert.Equal(2, s.ByteIndex);
+            Assert.Equal(0x20, s.Mask);
+            Assert.True(s.Read(box, pressed));
+            Assert.False(s.Read(box, rest));
+        }
+    }
+
     [Fact]
     public void Com_port_lines_work_like_a_one_byte_report()
     {
