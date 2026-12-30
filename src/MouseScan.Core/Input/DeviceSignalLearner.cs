@@ -21,6 +21,8 @@ public sealed class DeviceSignalLearner
     {
         public byte[] Last = Array.Empty<byte>();
         public long Reports;
+        /// <summary>Bekannter Ruhezustand (abgefragt) – dann ist die Richtung jedes Bits eindeutig.</summary>
+        public byte[]? Rest;
         public readonly Dictionary<int, BitState> Bits = new();
     }
 
@@ -40,6 +42,17 @@ public sealed class DeviceSignalLearner
     {
         _streams.Clear();
         _start = now;
+    }
+
+    /// <summary>
+    /// Ruhezustand eines Geräts vorgeben. Nötig für I/O-Bausteine, die nur Änderungen melden und in Ruhe auf 1 stehen
+    /// (Pull-up, Taster zieht auf 0) – aus den Änderungen allein wäre „gedrückt“ und „los“ nicht zu unterscheiden.
+    /// </summary>
+    public void Seed(string device, ReadOnlySpan<byte> report, bool numbered)
+    {
+        if (report.Length == 0 || report.Length > 512) return;
+        _streams[$"{device}|{report.Length}|{(numbered ? report[0] : -1)}"] =
+            new Stream { Last = report.ToArray(), Rest = report.ToArray(), Reports = 1 };
     }
 
     /// <summary>Einen Bericht verarbeiten. Gibt das gefundene Signal zurück, sobald ein vollständiger Druck erkannt ist.</summary>
@@ -67,7 +80,7 @@ public sealed class DeviceSignalLearner
                 if ((diff & mask) == 0) continue;
                 var st = Bit(s, i * 8 + b);
                 bool high = (report[i] & mask) != 0;
-                found ??= Toggle(st, high, now, s.Reports) switch
+                found ??= Toggle(st, high, s.Rest == null ? null : (s.Rest[i] & mask) != 0, now, s.Reports) switch
                 {
                     true => Make(device, report.Length, id, i, mask, activeLow: false),
                     false => Make(device, report.Length, id, i, mask, activeLow: true),
@@ -87,7 +100,7 @@ public sealed class DeviceSignalLearner
     }
 
     /// <summary>Ein Bit hat gewechselt. <c>true</c> = Druck mit gedrückt = 1 erkannt, <c>false</c> = gedrückt = 0, <c>null</c> = noch nichts.</summary>
-    private static bool? Toggle(BitState st, bool high, TimeSpan now, long reports)
+    private static bool? Toggle(BitState st, bool high, bool? restHigh, TimeSpan now, long reports)
     {
         st.Toggles.Enqueue(now);
         while (st.Toggles.Count > 0 && now - st.Toggles.Peek() > TimeSpan.FromSeconds(1)) st.Toggles.Dequeue();
@@ -96,7 +109,17 @@ public sealed class DeviceSignalLearner
         bool? result = null;
         if (!st.Noisy)
         {
-            if (high)
+            if (restHigh is { } rest)
+            {
+                // Ruhe bekannt: weg davon = gedrückt, zurück = losgelassen.
+                if (high != rest) st.PressHigh = now;
+                else
+                {
+                    if (st.PressHigh is { } p && InRange(now - p)) result = !rest;
+                    st.PressHigh = null;
+                }
+            }
+            else if (high)
             {
                 // Bei Ruhe = 0: Druck beginnt. Bei Ruhe = 1 (selten): Ende eines Drucks.
                 if (st.PressLow is { } low && InRange(now - low)) result = false;

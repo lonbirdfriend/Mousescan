@@ -32,6 +32,9 @@ internal sealed class RawHidInput
     /// <summary>Ein Bericht (Hook-Thread). Der Puffer gilt nur während des Aufrufs.</summary>
     public event Action<DeviceInfo, ReadOnlyMemory<byte>>? Report;
 
+    /// <summary>Liest die Geräte, die Raw Input nicht annimmt.</summary>
+    public HidDirectReader Direct { get; } = new();
+
     public RawHidInput() => _proc = Proc;
 
     /// <summary>Nachrichtenfenster anlegen – auf dem Thread, dessen Nachrichtenschleife es bedient.</summary>
@@ -58,13 +61,18 @@ internal sealed class RawHidInput
         _filter = filter;
         if (_hwnd == IntPtr.Zero) return;
         var want = new HashSet<(ushort, ushort)>();
+        var direct = new Dictionary<string, DeviceInfo>(StringComparer.OrdinalIgnoreCase);
         if (filter != null)
             foreach (var (handle, page, usage) in HidDevices())
             {
                 if (Excluded(page, usage)) continue;
                 var info = Info(handle);
-                if (info != null && filter(info.Value.Key)) want.Add((page, usage));
+                if (info == null || !filter(info.Value.Key)) continue;
+                // „Nutzung 0“ nimmt Raw Input nicht an (Fehler 87) – z. B. IO-Warrior in DIPAX-Boxen.
+                if (usage != 0) want.Add((page, usage));
+                else if (PathOf(handle) is { } path) direct[path] = info.Value;
             }
+        Direct.Update(direct);
 
         foreach (var pair in _registered.Where(p => !want.Contains(p)).ToList())
         {
@@ -138,16 +146,21 @@ internal sealed class RawHidInput
             Report?.Invoke(info.Value, new ReadOnlyMemory<byte>(_buffer, at, each));
     }
 
+    private static string? PathOf(IntPtr device)
+    {
+        uint chars = 0;
+        GetRawInputDeviceInfo(device, RIDI_DEVICENAME, null, ref chars);
+        if (chars == 0) return null;
+        var buf = new byte[chars * 2 + 2];
+        if (GetRawInputDeviceInfo(device, RIDI_DEVICENAME, buf, ref chars) == uint.MaxValue) return null;
+        return System.Text.Encoding.Unicode.GetString(buf).TrimEnd('\0');
+    }
+
     /// <summary>Kennung, Name und Berichtsnummerierung eines Geräts (zwischengespeichert).</summary>
     private DeviceInfo? Info(IntPtr device)
     {
         if (_devices.TryGetValue(device, out var known)) return known;
-        uint chars = 0;
-        GetRawInputDeviceInfo(device, RIDI_DEVICENAME, null, ref chars);
-        if (chars == 0) return null;
-        var nameBuf = new byte[chars * 2 + 2];
-        if (GetRawInputDeviceInfo(device, RIDI_DEVICENAME, nameBuf, ref chars) == uint.MaxValue) return null;
-        string path = System.Text.Encoding.Unicode.GetString(nameBuf).TrimEnd('\0');
+        if (PathOf(device) is not { } path) return null;
         string key = KeyOf(path);
         var info = new DeviceInfo(key, ProductName(path) ?? FallbackName(key), Numbered(device));
         _devices[device] = info;
