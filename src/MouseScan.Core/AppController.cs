@@ -17,6 +17,8 @@ public enum AppMode { Desktop, Keyboard, Sleep }
 /// Ausblenden: Taster halten, bis nichts mehr läuft (die Markierung steht auf ✕), und dann noch
 /// <see cref="TimingSettings.HideHoldMs"/> weiter halten. „Nur Tippen“: aus dem Ruhezustand so lange halten.
 /// Eingeblendet wird mit dem nächsten Drücken.
+/// Ist ein bisheriges Steuerprogramm eingetragen (<see cref="GeneralSettings.FallbackProgram"/>), führt dieselbe Geste
+/// dorthin zurück statt auszublenden – eine Geste, eine Bedeutung.
 /// </summary>
 public sealed class AppController
 {
@@ -48,6 +50,8 @@ public sealed class AppController
 
     public event Action<AppMode>? ModeChanged;
     public event Action<FeedbackKind>? Feedback;
+    /// <summary>Lange gehalten: zum bisherigen Steuerprogramm wechseln.</summary>
+    public event Action? FallbackRequested;
 
     public void SetMode(AppMode mode)
     {
@@ -139,12 +143,21 @@ public sealed class AppController
                 break;
         }
 
-        if (HideCountsFrom(now) is { } from && (now - from).TotalMilliseconds >= Settings.Timing.HideHoldMs)
+        if (HideCountsFrom(now) is { } from && (now - from).TotalMilliseconds >= LongHoldMs)
         {
             Feedback?.Invoke(FeedbackKind.Wake);
-            SetMode(AppMode.Sleep);
+            if (!Settings.General.HasFallback) { SetMode(AppMode.Sleep); return; }
+            // Zurück in den Ruhezustand: Lässt sich das Programm nicht starten, geht es hier normal weiter.
+            _pressFromIdle = false;
+            _hideFrom = null;
+            _swallowUp = true;
+            if (Mode == AppMode.Keyboard) Keyboard.Reset(); else Desktop.Reset();
+            FallbackRequested?.Invoke();
         }
     }
+
+    /// <summary>Haltezeit der Geste: Wechsel zum bisherigen Programm oder Ausblenden (0 = aus).</summary>
+    private int LongHoldMs => Settings.General.HasFallback ? Settings.General.FallbackHoldMs : Settings.Timing.HideHoldMs;
 
     /// <summary>
     /// Ab wann die Haltezeit fürs Ausblenden zählt – null, solange die Geste nicht läuft.
@@ -153,7 +166,7 @@ public sealed class AppController
     /// </summary>
     private TimeSpan? HideCountsFrom(TimeSpan now)
     {
-        if (!_down || !_pressFromIdle || Settings.Timing.HideHoldMs <= 0 || Mode == AppMode.Sleep) return null;
+        if (!_down || !_pressFromIdle || LongHoldMs <= 0 || Mode == AppMode.Sleep) return null;
         if (!HoldLike) return _downAt;
         if (!ActiveRootRunEnded) return _hideFrom = null;
         return _hideFrom ??= now;
@@ -183,7 +196,7 @@ public sealed class AppController
         if (HideCountsFrom(now) is not { } from) return 0;
         double elapsed = (now - from).TotalMilliseconds;
         // „Nur Tippen“: den Balken erst nach einem Moment zeigen – ein normaler Druck soll ihn nicht aufblitzen lassen.
-        double start = HoldLike ? 0 : Math.Min(600, Settings.Timing.HideHoldMs / 3.0);
-        return elapsed <= start ? 0 : Math.Clamp((elapsed - start) / Math.Max(1, Settings.Timing.HideHoldMs - start), 0, 1);
+        double start = HoldLike ? 0 : Math.Min(600, LongHoldMs / 3.0);
+        return elapsed <= start ? 0 : Math.Clamp((elapsed - start) / Math.Max(1, LongHoldMs - start), 0, 1);
     }
 }

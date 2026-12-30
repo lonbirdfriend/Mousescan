@@ -245,7 +245,8 @@ internal sealed class DockView : UserControl
         if (choice) return l.Parked ? "Ende – loslassen: es wird nicht geklickt"
             : l.Held ? "weiter halten … loslassen klickt so, wie es leuchtet" : "läuft von selbst … drücken klickt so, wie es leuchtet";
         if (l.Parked) return $"Ende – loslassen = {nav.NeutralMeaning}"
-            + (nav.Levels.Count == 1 && s.Timing.HideHoldMs > 0 ? $"  ·  {s.Timing.HideHoldMs / 1000.0:0.#} s weiter halten blendet aus" : "");
+            + (nav.Levels.Count == 1 && s.General.HasFallback ? $"  ·  {s.General.FallbackHoldMs / 1000.0:0.#} s weiter halten: zurück zu „{s.General.FallbackName}“"
+                : nav.Levels.Count == 1 && s.Timing.HideHoldMs > 0 ? $"  ·  {s.Timing.HideHoldMs / 1000.0:0.#} s weiter halten blendet aus" : "");
         if (l.Waiting) return "loslassen – dann läuft die Auswahl von selbst, drücken nimmt";
         return l.Held ? "weiter halten … loslassen nimmt" : "läuft von selbst … drücken nimmt, was leuchtet";
     }

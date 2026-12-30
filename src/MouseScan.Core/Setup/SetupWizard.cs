@@ -293,7 +293,10 @@ public sealed class SetupWizard
               "Mit „Ausprobieren“ schreiben Sie selbst – mit allen drei.",
         SetupStep.TourWords => "Mouse Scan ergänzt angefangene Wörter und schlägt das nächste Wort vor – ein Druck schreibt das ganze Wort. " +
                                "Es lernt mit, was Sie oft schreiben. Das bleibt auf diesem Computer.",
-        SetupStep.TourHide => Settings.Timing.HideHoldMs > 0
+        SetupStep.TourHide => Settings.General.HasFallback
+            ? $"Klappt etwas nicht? Den Taster sehr lange halten – dann startet „{Settings.General.FallbackName}“ und Mouse Scan schließt sich. " +
+              "Ausblenden für Filme oder Spiele: „Mehr …“ → „Ausblenden“, ein Druck holt Mouse Scan zurück."
+            : Settings.Timing.HideHoldMs > 0
             ? "Für Filme oder Spiele: den Taster sehr lange halten blendet Mouse Scan aus – ein Druck holt es zurück. " +
               "Bei Vollbild geschieht das von selbst. Die ganze Anleitung steht in den Einstellungen unter „Hilfe“."
             : "Für Filme oder Spiele: „Mehr …“ → „Ausblenden“, ein Druck holt Mouse Scan zurück. Bei Vollbild geschieht das von selbst. " +

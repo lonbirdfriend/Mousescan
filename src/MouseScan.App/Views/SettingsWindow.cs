@@ -397,6 +397,8 @@ internal sealed partial class SettingsWindow : Window
         Combo(p, "Darstellung", new[] { (ThemeKind.Dark, "Dunkel"), (ThemeKind.Light, "Hell") }, () => _s.General.Theme, v => _s.General.Theme = v);
         Slider(p, "Pause endet automatisch nach", "Damit niemand ausgesperrt bleibt, wenn die Pause vergessen wird. 0 = nie.", 0, 60, 1, () => _s.General.AutoResumeMinutes, v => _s.General.AutoResumeMinutes = (int)v, v => v == 0 ? "nie" : $"{v:0} min");
 
+        BuildFallback(p);
+
         p.Children.Add(Header("Updates"));
         Check(p, "Automatisch nach Updates suchen", "Updates werden im Hintergrund geladen und beim nächsten Start von Mouse Scan installiert – nie mitten in der Bedienung.",
             () => _s.Update.Enabled, v => _s.Update.Enabled = v);
@@ -423,6 +425,44 @@ internal sealed partial class SettingsWindow : Window
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{AppPaths.DataDir}\"") { UseShellExecute = true });
         }));
         return Scroll(p);
+    }
+
+    private void BuildFallback(Panel p)
+    {
+        p.Children.Add(Header("Zurück zum bisherigen Programm"));
+        p.Children.Add(Small("Für die Umstellung: Klappt mit Mouse Scan etwas noch nicht, wechselt langes Halten des Tasters zum bisherigen "
+            + "Steuerprogramm – es wird gestartet und Mouse Scan schließt sich. Das lange Halten blendet dann nicht mehr aus; Ausblenden geht weiter über „Mehr …“."));
+        var name = new TextBlock { FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0) };
+        var file = Small("");
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 4) };
+        var remove = Btn("Entfernen", () => { _s.General.FallbackProgram = ""; Refresh(); });
+        remove.Margin = new Thickness(8, 0, 0, 0);
+        row.Children.Add(Btn("Programm auswählen …", () =>
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Bisheriges Steuerprogramm auswählen",
+                Filter = "Programme und Verknüpfungen|*.exe;*.lnk;*.bat;*.cmd|Alle Dateien|*.*",
+                DereferenceLinks = false,   // Verknüpfungen behalten ihre Startoptionen
+                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),
+            };
+            if (dlg.ShowDialog(this) != true) return;
+            _s.General.FallbackProgram = dlg.FileName;
+            Refresh();
+        }));
+        row.Children.Add(remove);
+        p.Children.Add(name);
+        p.Children.Add(file);
+        p.Children.Add(row);
+        _refresh.Add(() =>
+        {
+            bool has = _s.General.HasFallback;
+            name.Text = has ? _s.General.FallbackName : "Kein Programm ausgewählt";
+            file.Text = !has ? "" : File.Exists(_s.General.FallbackProgram) ? _s.General.FallbackProgram : "⚠ Datei nicht gefunden: " + _s.General.FallbackProgram;
+            file.Visibility = remove.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+        });
+        Slider(p, "So lange weiter halten", "Halten & Loslassen: Taster halten, bis die Markierung auf ✕ steht, und dann noch so lange weiter. Nur Tippen: aus dem Ruhezustand so lange halten. Ein Balken zeigt den Fortschritt, Loslassen bricht ab.",
+            2000, 20000, 500, () => _s.General.FallbackHoldMs, v => _s.General.FallbackHoldMs = (int)v, v => $"{v / 1000:0.#} s");
     }
 
     private UIElement BuildHelp()
@@ -582,10 +622,14 @@ internal static class HelpText
         string scroll = hold
             ? "Kurz tippen: ein Stück runter – zum Lesen einfach weitertippen. Halten: Hoch · Klicken · Andere Stelle laufen, Loslassen nimmt."
             : "Drücken startet: Runter · Hoch · Klicken · Andere Stelle. Drücken nimmt; bei Runter/Hoch bleibt die Markierung stehen – weiterdrücken scrollt weiter.";
-        string hide = t.HideHoldMs == 0
+        string longHold(int ms) => hold
+            ? $"Taster halten, bis die Markierung auf ✕ steht, und dann noch {S(ms)} weiter halten (ein Balken zeigt den Fortschritt)"
+            : $"Taster aus dem Ruhezustand {S(ms)} halten (ein Balken zeigt den Fortschritt)";
+        string hide = s.General.HasFallback
+            ? $"über „Mehr …“ → „Ausblenden“.\n• Zurück zu „{s.General.FallbackName}“: {longHold(s.General.FallbackHoldMs)}. Mouse Scan schließt sich dann"
+            : t.HideHoldMs == 0
             ? "über „Mehr …“ → „Ausblenden“ (die Halte-Geste ist ausgeschaltet)"
-            : (hold ? $"Taster halten, bis die Markierung auf ✕ steht, und dann noch {S(t.HideHoldMs)} weiter halten (ein Balken zeigt den Fortschritt)"
-                    : $"Taster aus dem Ruhezustand {S(t.HideHoldMs)} halten (ein Balken zeigt den Fortschritt)")
+            : longHold(t.HideHoldMs)
               + ". Oder über „Mehr …“ → „Ausblenden“";
         var text =
 $"""

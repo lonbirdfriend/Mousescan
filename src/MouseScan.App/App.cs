@@ -172,6 +172,7 @@ internal sealed partial class App : Application
         desk.System += InputInjector.System;
 
         _ctl.Feedback += _fb.Play;
+        _ctl.FallbackRequested += () => _ = SwitchToFallbackAsync();
         _ctl.ModeChanged += m =>
         {
             _dirty = true;
@@ -737,6 +738,26 @@ internal sealed partial class App : Application
 
         _tray = new Forms.NotifyIcon { Icon = icon, Text = "Mouse Scan", Visible = true, ContextMenuStrip = menu };
         _tray.DoubleClick += (_, _) => ShowSettings();
+    }
+
+    private bool _switchingBack;
+
+    /// <summary>
+    /// Zum bisherigen Steuerprogramm wechseln. Mouse Scan beendet sich erst, wenn das Programm wirklich gestartet ist –
+    /// sonst stünde die Person ganz ohne Steuerung da.
+    /// </summary>
+    private async Task SwitchToFallbackAsync()
+    {
+        if (_switchingBack || !_settings.General.HasFallback) return;
+        _switchingBack = true;
+        string path = _settings.General.FallbackProgram, name = _settings.General.FallbackName;
+        Log.Info($"Wechsel zum bisherigen Programm: {path}");
+        _fb.Speak($"Wechsel zu {name}");
+        var error = await Task.Run(() => FallbackProgram.Start(path));
+        _switchingBack = false;
+        if (error == null) { Quit(); return; }
+        Log.Error($"Wechsel zu {path} fehlgeschlagen – Mouse Scan läuft weiter", error);
+        _tray.ShowBalloonTip(8000, "Mouse Scan", $"„{name}“ ließ sich nicht starten. Mouse Scan läuft weiter.", Forms.ToolTipIcon.Warning);
     }
 
     private void Quit()

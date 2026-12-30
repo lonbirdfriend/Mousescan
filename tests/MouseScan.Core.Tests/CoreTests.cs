@@ -1879,6 +1879,39 @@ public class AppControllerTests
         app.OnEdge(SwitchEdge.Up, sim.At);
     }
 
+    [Theory]
+    [InlineData(InteractionStyle.Wortampel, 650)]                 // Menü läuft bis 650 ms, dann steht es auf ✕
+    [InlineData(InteractionStyle.Tap, 0)]
+    public void With_a_previous_program_the_long_hold_goes_back_to_it_once_instead_of_hiding(InteractionStyle style, int runs)
+    {
+        var s = T.Fast(style);
+        s.Timing.HideHoldMs = 0;                                  // unabhängig von der Ausblende-Geste
+        s.General.FallbackProgram = @"C:\Programme\Alt\Maus.exe";
+        s.General.FallbackHoldMs = 4000;
+        var (app, sim, _) = Create(s);
+        int back = 0;
+        app.FallbackRequested += () => back++;
+
+        app.OnEdge(SwitchEdge.Down, sim.At);
+        sim.Until(runs + 3800);
+        Assert.Equal(0, back);
+        Assert.InRange(app.HideProgress(sim.At), 0.8, 1.0);
+        app.OnEdge(SwitchEdge.Up, sim.At);                        // vorher losgelassen: nichts passiert
+        sim.Wait(10000);
+        Assert.Equal(0, back);
+        Assert.Equal(DesktopPhase.Idle, app.Desktop.Phase);
+
+        app.OnEdge(SwitchEdge.Down, sim.At);
+        sim.Wait(runs + 4200);
+        Assert.Equal(1, back);
+        sim.Wait(10000);                                          // weiter gehalten: kein zweiter Start
+        Assert.Equal(1, back);
+        app.OnEdge(SwitchEdge.Up, sim.At);
+        // Startet das Programm nicht, bleibt Mouse Scan bedienbar.
+        Assert.Equal(AppMode.Desktop, app.Mode);
+        Assert.Equal(DesktopPhase.Idle, app.Desktop.Phase);
+    }
+
     [Fact]
     public void Tap_style_hides_after_a_plain_long_hold_from_idle_only()
     {

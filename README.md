@@ -248,6 +248,10 @@ sendet), mit beliebigen USB-/Bluetooth-Eingabegeräten und Joysticks ohne eigene
 „Eingang“ des Geräts) und mit Tastern an einem COM-Anschluss (Steuerleitungen CTS, DSR oder DCD). Meldet eine
 Taster-Box nichts beim ersten Druck, einfach noch einmal drücken.
 
+**Zurück zum bisherigen Programm** (Windows, *Einstellungen → Allgemein & Updates*): Für die Umstellung lässt sich das
+bisherige Steuerprogramm eintragen. Langes Halten – bis die Markierung auf ✕ steht und dann noch 5 s weiter
+(einstellbar) – startet es und schließt Mouse Scan, statt auszublenden. Lässt es sich nicht starten, läuft Mouse Scan weiter.
+
 ## Eigene Tastaturen und weitere Geräte
 
 **Eigene Tastaturen** sind einfache Dateien: Reihen, Tasten, Farben, Symbole, Bilder, ganze Sätze mit einem Druck,
