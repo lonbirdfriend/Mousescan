@@ -1632,6 +1632,28 @@ public class DesktopTests
     }
 
     [Fact]
+    public void After_fine_adjusting_the_magnet_only_pulls_very_close()
+    {
+        var button = new ScreenElement("Suchen", "Button", new RectD(500, 180, 80, 30));
+        var r = Create();
+        r.Press();
+        r.D.SetTargets(new[] { button });
+        r.Sim.Until(20 + 484);                                    // 16 px links neben dem Knopf
+        r.Press();
+        r.Sim.Wait(220 * 2);                                      // zweite Linie bei y = 220 …
+        Assert.Same(button, r.D.HoverTarget);                     // … ohne Feineinstellung zöge der Magnet noch
+        r.D.OnDown(r.Sim.At);
+        r.Sim.Wait(50 + 200);                                     // fein zurück auf y ≈ 195 (auf Höhe des Knopfs)
+        Assert.Null(r.D.HoverTarget);                             // fein eingestellt: genau diese Stelle ist gemeint
+        r.D.OnUp(r.Sim.At);
+        Assert.Null(r.D.HoverTarget);
+        Confirm(r);
+        var c = Assert.Single(r.Clicks);
+        Assert.Null(c.el);
+        Assert.InRange(c.x, 480, 488);                            // daneben – nicht in den Knopf gezogen
+    }
+
+    [Fact]
     public void Without_magnet_the_exact_point_is_clicked()
     {
         var s = T.Fast();
@@ -1699,6 +1721,43 @@ public class TargetSnapTests
     public void Smaller_element_wins_when_both_contain_the_point()
     {
         Assert.Same(Inner, TargetSnap.Find(new[] { Link, Inner }, 125, 110, 16));
+    }
+
+    [Fact]
+    public void Wide_address_bar_keeps_the_click_even_right_next_to_tabs_and_buttons()
+    {
+        // Firefox: Die Adressleiste ist breiter als 700 px, darüber liegen Tabs, daneben Knöpfe.
+        var tab = new ScreenElement("Neuer Tab", "TabItem", new RectD(100, 10, 220, 34));
+        var back = new ScreenElement("Zurück", "Button", new RectD(10, 52, 32, 32));
+        var url = new ScreenElement("Adresse", "Edit", new RectD(90, 50, 1300, 36), ElementRole.Text);
+        var star = new ScreenElement("Lesezeichen", "Button", new RectD(1350, 54, 28, 28));
+        var all = new[] { tab, back, url, star };
+        Assert.Same(url, TargetSnap.Find(all, 200, 53, 28));      // 9 px unter dem Tab – trotzdem die Adressleiste
+        Assert.Same(url, TargetSnap.Find(all, 95, 68, 28));       // 53 px … direkt neben „Zurück“
+        Assert.Same(url, TargetSnap.Find(all, 1340, 68, 28));     // knapp vor dem Stern
+        Assert.Same(star, TargetSnap.Find(all, 1360, 68, 28));    // im Stern: der Stern
+        Assert.Same(tab, TargetSnap.Find(all, 200, 47, 28));      // zwischen Tab und Leiste: der nähere Tab
+        Assert.Equal((200, 54), TargetSnap.ClickPoint(TargetSnap.Find(all, 200, 53, 28), 200, 53));   // 4 px vom Rand: sicher im Feld
+    }
+
+    [Fact]
+    public void Any_element_containing_the_point_wins_no_matter_its_size()
+    {
+        var button = new ScreenElement("Senden", "Button", new RectD(100, 460, 80, 30));
+        var textArea = new ScreenElement("Nachricht", "Edit", new RectD(100, 100, 900, 350), ElementRole.Text);
+        var row = new ScreenElement("Datei.txt", "DataItem", new RectD(0, 500, 1600, 24));
+        var below = new ScreenElement("Größe", "Button", new RectD(10, 530, 40, 20));
+        Assert.Same(textArea, TargetSnap.Find(new[] { button, textArea }, 140, 445, 28));   // großes Textfeld
+        Assert.Same(row, TargetSnap.Find(new[] { row, below }, 30, 520, 28));              // breite Zeile
+        Assert.True(TargetSnap.ShowsFrame(row));
+        Assert.False(TargetSnap.ShowsFrame(textArea with { Bounds = new RectD(0, 0, 1200, 900) }));
+    }
+
+    [Fact]
+    public void Precise_radius_pulls_only_from_very_close()
+    {
+        Assert.Null(TargetSnap.Find(new[] { Link }, 92, 110, TargetSnap.PreciseRadius));
+        Assert.Same(Link, TargetSnap.Find(new[] { Link }, 96, 110, TargetSnap.PreciseRadius));
     }
 
     [Fact]

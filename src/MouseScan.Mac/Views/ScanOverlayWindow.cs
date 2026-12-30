@@ -83,7 +83,7 @@ internal sealed class ScanOverlayWindow : Window
         // Ziel-Magnet: Diese Bedienfläche wird getroffen, wenn jetzt gedrückt wird.
         bool choice = app.Desktop.Phase == DesktopPhase.Choice;
         bool aimed = app.Desktop.Phase == DesktopPhase.Aimed;
-        if (app.Desktop.HoverTarget is { } target)
+        if (app.Desktop.HoverTarget is { } target && TargetSnap.ShowsFrame(target))
         {
             var frame = ToDip(target.Bounds).Inflate(6);
             DoubleFrame(frame, Ui.Brush("#FF16A34A"), Brushes.White, 5, 3);
