@@ -135,6 +135,82 @@ internal static class InputInjector
         Send(l);
     }
 
+    /// <summary>Tastenkürzel aus einer eigenen Tastatur oder einem Controller (z. B. Strg+C, Alt+F4, F5).</summary>
+    public static bool Hotkey(KeyChord chord)
+    {
+        if (VkFor(chord.Key) is not (var vk, var ext, var needShift)) { Log.Info($"Tastenkürzel nicht möglich: {chord}"); return false; }
+        var mods = chord.ModifiersFor(mac: false);
+        if (needShift) mods |= KeyModifiers.Shift;
+        var modVks = new List<(ushort Vk, bool Ext)>();
+        if (mods.HasFlag(KeyModifiers.Ctrl)) modVks.Add((0x11, false));
+        if (mods.HasFlag(KeyModifiers.Shift)) modVks.Add((0x10, false));
+        if (mods.HasFlag(KeyModifiers.Alt)) modVks.Add((0x12, false));
+        if (mods.HasFlag(KeyModifiers.Meta)) modVks.Add((0x5B, true));
+        var l = new List<Native.INPUT>();
+        foreach (var m in modVks) l.Add(Key(m.Vk, false, m.Ext));
+        AddVk(l, vk, ext);
+        for (int i = modVks.Count - 1; i >= 0; i--) l.Add(Key(modVks[i].Vk, true, modVks[i].Ext));
+        Send(l);
+        return true;
+    }
+
+    /// <summary>Windows-Tastencode zu einem Tastennamen aus <see cref="KeyChord"/>.</summary>
+    private static (ushort Vk, bool Ext, bool Shift)? VkFor(string key)
+    {
+        switch (key)
+        {
+            case "Enter": return (0x0D, false, false);
+            case "Tab": return (0x09, false, false);
+            case "Escape": return (0x1B, false, false);
+            case "Space": return (0x20, false, false);
+            case "Backspace": return (0x08, false, false);
+            case "Delete": return (0x2E, true, false);
+            case "Insert": return (0x2D, true, false);
+            case "Home": return (0x24, true, false);
+            case "End": return (0x23, true, false);
+            case "PageUp": return (0x21, true, false);
+            case "PageDown": return (0x22, true, false);
+            case "Left": return (0x25, true, false);
+            case "Up": return (0x26, true, false);
+            case "Right": return (0x27, true, false);
+            case "Down": return (0x28, true, false);
+            case "PrintScreen": return (0x2C, true, false);
+            case "VolumeUp": return (0xAF, true, false);
+            case "VolumeDown": return (0xAE, true, false);
+            case "Mute": return (0xAD, true, false);
+            case "PlayPause": return (0xB3, true, false);
+            case "NextTrack": return (0xB0, true, false);
+            case "PrevTrack": return (0xB1, true, false);
+        }
+        if (key.Length >= 2 && key[0] == 'F' && int.TryParse(key.AsSpan(1), out int f)) return ((ushort)(0x70 + f - 1), false, false);
+        if (key.Length == 1)
+        {
+            char c = key[0];
+            if (c is >= 'A' and <= 'Z' or >= '0' and <= '9') return (c, false, false);
+            // Satz- und Sonderzeichen: Taste im aktuellen Tastaturlayout suchen
+            short r = VkKeyScanW(c);
+            if (r == -1) return null;
+            return ((ushort)(r & 0xFF), false, (r & 0x100) != 0);
+        }
+        return null;
+    }
+
+    [DllImport("user32.dll")] private static extern short VkKeyScanW(char ch);
+
+    /// <summary>Mauszeiger relativ bewegen (Joystick als Maus).</summary>
+    public static void MoveBy(int dx, int dy)
+    {
+        if (dx == 0 && dy == 0) return;
+        Send(new List<Native.INPUT> { Mouse(Native.MOUSEEVENTF_MOVE, 0, dx, dy) });
+    }
+
+    /// <summary>Mausrad drehen (positiv = nach oben).</summary>
+    public static void Wheel(int notches)
+    {
+        if (notches == 0) return;
+        Send(new List<Native.INPUT> { Mouse(Native.MOUSEEVENTF_WHEEL, unchecked((uint)(notches * 120))) });
+    }
+
     /// <summary>Kurzer Alt-Druck: erlaubt es Windows, ein anderes Fenster nach vorn zu holen.</summary>
     public static void TapAlt()
     {
@@ -204,12 +280,12 @@ internal static class InputInjector
         l.Add(Key(modifier, true, modExt));
     }
 
-    private static Native.INPUT Mouse(uint flags, uint data = 0) => new()
+    private static Native.INPUT Mouse(uint flags, uint data = 0, int dx = 0, int dy = 0) => new()
     {
         type = Native.INPUT_MOUSE,
         U = new Native.InputUnion
         {
-            mi = new Native.MOUSEINPUT { dwFlags = flags, mouseData = data, dwExtraInfo = SwitchInputHub.InjectMagic },
+            mi = new Native.MOUSEINPUT { dwFlags = flags, mouseData = data, dx = dx, dy = dy, dwExtraInfo = SwitchInputHub.InjectMagic },
         },
     };
 }

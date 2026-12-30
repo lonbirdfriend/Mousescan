@@ -18,7 +18,7 @@ using Forms = System.Windows.Forms;
 namespace MouseScan.App;
 
 /// <summary>Verdrahtet Taster → Filter → Zustandsautomaten → Ausgabe und Oberfläche.</summary>
-internal sealed class App : Application
+internal sealed partial class App : Application
 {
 
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -77,7 +77,9 @@ internal sealed class App : Application
         _settings = AppSettings.Load(AppPaths.SettingsFile);
         _predictor.LoadBuiltIn();
         _predictor.LoadUserWords(AppPaths.UserWordsFile);
-        _layouts = LayoutStore.LoadAll(AppPaths.LayoutsDir);
+        _layouts = LayoutStore.LoadAll(AppPaths.LayoutsDir, out var layoutProblems);
+        LayoutProblems = layoutProblems;
+        foreach (var p in layoutProblems) Log.Info("Tastatur: " + p);
 
         var kb = new KeyboardController(_settings, LayoutStore.For(_layouts, _settings.Keyboard), _predictor) { Layers = _layouts };
         var desk = new DesktopController(_settings);
@@ -93,13 +95,15 @@ internal sealed class App : Application
         _hub.HotkeyPause += TogglePause;
         _hub.HotkeySettings += ShowSettings;
         _hub.Start();
+        StartControllers();
 
         if (_settings.Switch.EnablePipe)
         {
             _pipe = new PipeBridge();
-            _pipe.Command += cmd => Dispatcher.BeginInvoke(() => OnPipeCommand(cmd));
+            _pipe.Command += line => Dispatcher.BeginInvoke(() => _ext.Handle("pipe", SignalProtocol.Parse(line), Now));
             _pipe.Start();
         }
+        WatchLayouts();
 
         // Fenster
         _overlay = new ScanOverlayWindow();
@@ -136,6 +140,8 @@ internal sealed class App : Application
             RequestFocusInfo();
             if (c == KeyCommand.Enter) _ = MaybeReturnToMouseAsync();
         };
+        kb.Hotkey += c => { InputInjector.Hotkey(c); RequestFocusInfo(); };
+        kb.OpenUrl += OpenUrl;
         kb.Changed += () => _dirty = true;
         kb.Nav.Feedback += _fb.Play;
         kb.Morse.Feedback += _fb.Play;
@@ -194,6 +200,7 @@ internal sealed class App : Application
     {
         var now = Now;
         _hub.PollGamepad();
+        TickControllers(now);
         _filter.Configure(_settings.Timing, morse: _ctl.Mode == AppMode.Keyboard && _ctl.Keyboard.IsMorse);
         _filter.Tick(now);
         // Steckt ein Druck noch im Filter, laufen die Abläufe nur bis zu seinem Beginn – er kommt sonst zu spät.
@@ -587,32 +594,36 @@ internal sealed class App : Application
         _dirty = true;
     }
 
-    private void OnPipeCommand(string cmd)
+    /// <summary>Aufgabe von außen (Pipe, Netzwerk, seriell) oder von einem Controller.</summary>
+    private void OnExternalAction(string cmd)
     {
         switch (cmd)
         {
-            case "down": _hub.External(true); break;
-            case "up": _hub.External(false); break;
-            case "tap":
-                _hub.External(true);
-                var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Math.Max(80, _settings.Timing.DebounceMs + _settings.Timing.MinPressMs + 60)) };
-                t.Tick += (_, _) => { t.Stop(); _hub.External(false); };
-                t.Start();
-                break;
             case "pause": TogglePause(); break;
             case "settings": ShowSettings(); break;
             case "mouse": _ctl.SetMode(AppMode.Desktop); break;
             case "keyboard": _ctl.SetMode(AppMode.Keyboard); break;
             case "sleep": _ctl.SetMode(AppMode.Sleep); break;
+            case "wake": _ctl.Wake(); break;
+            case "next": _ctl.Next(Now, Paused); break;
             case "setup": ShowFirstRun(switchKnown: true); break;
             case "quit": Quit(); break;
         }
     }
 
+    /// <summary>Kurzer Tasterdruck von außen („tap“) – lang genug für die Prellunterdrückung.</summary>
+    private void ExternalTap()
+    {
+        _hub.External(true);
+        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Math.Max(80, _settings.Timing.DebounceMs + _settings.Timing.MinPressMs + 60)) };
+        t.Tick += (_, _) => { t.Stop(); _hub.External(false); };
+        t.Start();
+    }
+
     private void ShowSettings()
     {
         if (_settingsWin != null) { _settingsWin.Activate(); return; }
-        _settingsWin = new SettingsWindow(_settings.Clone(), _layouts, _hub, ApplySettings);
+        _settingsWin = new SettingsWindow(_settings.Clone(), _layouts, _hub, ApplySettings, _router, LayoutProblems);
         _settingsWin.Closed += (_, _) => { _settingsWin = null; _hub.ApplySettings(_settings); OnPauseChanged(); };
         OnPauseChanged();
         _settingsWin.Show();
@@ -656,6 +667,7 @@ internal sealed class App : Application
         _ctl.Desktop.Reset();
         _fb.Settings = _settings;
         _hub.ApplySettings(_settings);
+        ApplyControllerSettings();
         ApplyFilterSettings();
         _dock.ApplyTheme(Theme.For(_settings));
         Autostart.Sync(_settings.General.Autostart);
@@ -736,6 +748,7 @@ internal sealed class App : Application
         _appBar.Remove();
         _hub.Dispose();
         _pipe?.Dispose();
+        StopControllers();
         _fb.Dispose();
         _tray.Visible = false;
         _tray.Dispose();

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Input;
 using System.Windows.Threading;
 using MouseScan.App.Interop;
+using MouseScan.Core.Input;
 using MouseScan.Core.Settings;
 
 namespace MouseScan.App.Services;
@@ -34,8 +35,17 @@ internal sealed class SwitchInputHub : IDisposable
     private bool _hookDown;
     private int _learnSuppressVk = -1;
     private int _learnSuppressMouseUp = -1;
+    // Zusätzliche Eingänge (Controller): welche Tasten/Maustasten zugeordnet sind – vom UI-Thread gesetzt
+    private volatile HashSet<int> _boundKeys = new();
+    private volatile HashSet<MouseButtonKind> _boundMouse = new();
+    private volatile bool _reportAll;
+    private volatile bool _learnAll;
+    // nur auf dem Hook-Thread
+    private readonly HashSet<int> _extraKeysDown = new();
+    private readonly HashSet<MouseButtonKind> _extraMouseDown = new();
     // nur auf dem UI-Thread
-    private bool _keyDown, _padDown, _pipeDown;
+    private bool _keyDown, _padDown, _pipeDown, _routedDown;
+    private readonly Dictionary<string, double> _padValues = new();
     private bool _xinputAvailable = true;
     private bool _padLearnArmed;
 
@@ -56,6 +66,48 @@ internal sealed class SwitchInputHub : IDisposable
 
     /// <summary>Roher Tasterzustand mit echtem Zeitpunkt. Wird immer auf dem UI-Thread ausgelöst.</summary>
     public event Action<bool, TimeSpan>? RawSwitch;
+    /// <summary>Signal eines zusätzlichen Eingangs (Taste, Maustaste, Gamepad) – für den <see cref="InputRouter"/>. UI-Thread.</summary>
+    public event Action<string, double, TimeSpan>? Signal;
+
+    /// <summary>Der Router entscheidet, welche zusätzlichen Eingänge gebraucht werden.</summary>
+    public InputRouter? Router { get; set; }
+
+    /// <summary>Zuordnungen geändert, Monitor/Einlernen an oder aus: Hooks wissen lassen, was sie melden sollen.</summary>
+    public void UpdateBindings()
+    {
+        var r = Router;
+        var keys = new HashSet<int>();
+        var mouse = new HashSet<MouseButtonKind>();
+        if (r != null)
+            foreach (var b in r.Bindings.Where(b => b.Enabled && b.Role != InputRole.None))
+            {
+                if (SignalIds.TryKey(b.Signal, out int vk)) keys.Add(vk);
+                else if (b.Signal.StartsWith("mouse:", StringComparison.Ordinal) && MouseFromId(b.Signal[6..]) is { } m) mouse.Add(m);
+            }
+        _boundKeys = keys;
+        _boundMouse = mouse;
+        _reportAll = r != null && (r.Monitoring || r.Learning);
+        _learnAll = r != null && r.Learning;
+        PostThreadMessage(_threadId, WM_APP_UPDATE, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    /// <summary>Zusätzlicher Eingang mit der Aufgabe „Taster“ (vom Router).</summary>
+    public void Routed(bool down, TimeSpan at)
+    {
+        _routedDown = down;
+        Publish(at);
+    }
+
+    private static MouseButtonKind? MouseFromId(string s) => s switch
+    {
+        "right" => MouseButtonKind.Right, "middle" => MouseButtonKind.Middle, "x1" => MouseButtonKind.X1, "x2" => MouseButtonKind.X2,
+        _ => null,
+    };
+
+    private static string MouseId(MouseButtonKind b) => b switch
+    {
+        MouseButtonKind.Right => "right", MouseButtonKind.Middle => "middle", MouseButtonKind.X1 => "x1", MouseButtonKind.X2 => "x2", _ => "left",
+    };
     public event Action? HotkeyPause;
     public event Action? HotkeySettings;
 
@@ -113,24 +165,30 @@ internal sealed class SwitchInputHub : IDisposable
         PostThreadMessage(_threadId, WM_APP_UPDATE, IntPtr.Zero, IntPtr.Zero);
     }
 
-    /// <summary>Signal von außen (Named Pipe, Kommandozeile).</summary>
-    public void External(bool down)
+    /// <summary>Signal von außen (Named Pipe, Netzwerk, seriell).</summary>
+    public void External(bool down, TimeSpan? at = null)
     {
         _pipeDown = down;
-        Publish(_clock());
+        Publish(at ?? _clock());
     }
 
     /// <summary>Gamepad/Xbox Adaptive Controller abfragen (~60×/s vom Haupttakt).</summary>
     public void PollGamepad()
     {
         if (!_xinputAvailable) return;
-        bool wantPad = _settings.Switch.Source == SwitchSourceKind.Gamepad || _learn != null;
+        bool wantSignals = Router?.Wants("xinput:") == true;
+        bool wantPad = _settings.Switch.Source == SwitchSourceKind.Gamepad || _learn != null || wantSignals;
         if (!wantPad) return;
         int buttons = 0;
+        var now = _clock();
         try
         {
             for (uint i = 0; i < 4; i++)
-                if (Native.XInputGetState(i, out var st) == 0) buttons |= st.Gamepad.wButtons;
+                if (Native.XInputGetState(i, out var st) == 0)
+                {
+                    buttons |= st.Gamepad.wButtons;
+                    if (wantSignals) ReportPad((int)i + 1, st.Gamepad, now);
+                }
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
         {
@@ -156,9 +214,35 @@ internal sealed class SwitchInputHub : IDisposable
         Publish(_clock());
     }
 
+    private static readonly (int Bit, string Id)[] PadButtons =
+    {
+        (0x1000, "a"), (0x2000, "b"), (0x4000, "x"), (0x8000, "y"), (0x0100, "lb"), (0x0200, "rb"),
+        (0x0010, "start"), (0x0020, "back"), (0x0040, "ls"), (0x0080, "rs"),
+        (0x0001, "up"), (0x0002, "down"), (0x0004, "left"), (0x0008, "right"),
+    };
+
+    /// <summary>Alle Tasten, Trigger und Sticks eines Xbox-Controllers als Signale (nur Änderungen).</summary>
+    private void ReportPad(int pad, Native.XINPUT_GAMEPAD g, TimeSpan now)
+    {
+        void Put(string part, double v)
+        {
+            string id = SignalIds.XInput(pad, part);
+            if (_padValues.TryGetValue(id, out var old) && Math.Abs(old - v) < 0.004) return;
+            _padValues[id] = v;
+            Signal?.Invoke(id, v, now);
+        }
+        foreach (var (bit, id) in PadButtons) Put(id, (g.wButtons & bit) != 0 ? 1 : 0);
+        Put("lt", g.bLeftTrigger / 255.0);
+        Put("rt", g.bRightTrigger / 255.0);
+        Put("lx", Math.Max(-1, g.sThumbLX / 32767.0));
+        Put("ly", Math.Max(-1, g.sThumbLY / 32767.0));
+        Put("rx", Math.Max(-1, g.sThumbRX / 32767.0));
+        Put("ry", Math.Max(-1, g.sThumbRY / 32767.0));
+    }
+
     private void Publish(TimeSpan at)
     {
-        bool down = _keyDown || _padDown || _pipeDown;
+        bool down = _keyDown || _padDown || _pipeDown || _routedDown;
         if (down == RawDown) return;
         RawDown = down;
         RawSwitch?.Invoke(down, at);
@@ -174,6 +258,15 @@ internal sealed class SwitchInputHub : IDisposable
         var at = _clock();
         if (age > 40) at -= TimeSpan.FromMilliseconds(Math.Min(age, 500));
         _dispatcher.BeginInvoke(() => { _keyDown = down; Publish(at); }, DispatcherPriority.Send);
+    }
+
+    /// <summary>Vom Hook-Thread: zusätzlicher Eingang mit Ereigniszeit an den UI-Thread.</summary>
+    private void PostSignal(string id, bool down, uint eventTime)
+    {
+        uint age = unchecked((uint)Environment.TickCount - eventTime);
+        var at = _clock();
+        if (age > 40) at -= TimeSpan.FromMilliseconds(Math.Min(age, 500));
+        _dispatcher.BeginInvoke(() => Signal?.Invoke(id, down ? 1 : 0, at), DispatcherPriority.Send);
     }
 
     private void FinishLearn(LearnedSwitch l)
@@ -206,7 +299,8 @@ internal sealed class SwitchInputHub : IDisposable
 
     private void UpdateMouseHook()
     {
-        bool need = _learn != null || _settings.Switch.Source == SwitchSourceKind.MouseButton || _learnSuppressMouseUp >= 0;
+        bool need = _learn != null || _settings.Switch.Source == SwitchSourceKind.MouseButton || _learnSuppressMouseUp >= 0
+                    || _boundMouse.Count > 0 || _reportAll;
         if (need && _mouseHook == IntPtr.Zero)
             _mouseHook = Native.SetWindowsHookEx(Native.WH_MOUSE_LL, _mouseProc, Native.GetModuleHandle(null), 0);
         else if (!need && _mouseHook != IntPtr.Zero)
@@ -269,6 +363,18 @@ internal sealed class SwitchInputHub : IDisposable
                     }
                     if (!Paused && sw.SuppressSwitchInput) return 1;
                 }
+                else if ((down || up) && !injected && !IsModifier(vk))
+                {
+                    // Zusätzliche Eingänge: zugeordnete Tasten (werden wie der Taster abgefangen) – beim Einlernen/Monitor alle.
+                    bool bound = _boundKeys.Contains(vk);
+                    if (bound || _reportAll)
+                    {
+                        bool changed = down ? _extraKeysDown.Add(vk) : _extraKeysDown.Remove(vk);
+                        if (changed) PostSignal(SignalIds.Key(vk), down, k.time);
+                        // Beim Einlernen die Taste verschlucken – sonst löst z. B. Enter im Einstellungsfenster „Speichern“ aus.
+                        if ((bound && !Paused) || (_learnAll && !IsNavigationKey(vk))) return 1;
+                    }
+                }
             }
         }
         return Native.CallNextHookEx(_kbHook, nCode, wParam, lParam);
@@ -320,6 +426,12 @@ internal sealed class SwitchInputHub : IDisposable
                             PostKey(e.down, m.time);
                         }
                         if (!Paused && sw.SuppressSwitchInput) return 1;
+                    }
+                    else if (!injected && e.btn != MouseButtonKind.Left && (_boundMouse.Contains(e.btn) || _reportAll))
+                    {
+                        bool changed = e.down ? _extraMouseDown.Add(e.btn) : _extraMouseDown.Remove(e.btn);
+                        if (changed) PostSignal(SignalIds.Mouse(MouseId(e.btn)), e.down, m.time);
+                        if (_boundMouse.Contains(e.btn) && !Paused) return 1;
                     }
                 }
             }

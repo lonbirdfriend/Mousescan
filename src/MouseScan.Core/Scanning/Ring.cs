@@ -14,6 +14,7 @@ public sealed class Ring
     public int StepMs { get; }
     public int FirstStepMs { get; }
     private readonly int _loops;
+    public int Loops => _loops;
     private TimeSpan? _notBefore;
 
     /// <summary>Frühester Zeitpunkt, für den eine Auswahl gewertet wird (Standard: Start).</summary>

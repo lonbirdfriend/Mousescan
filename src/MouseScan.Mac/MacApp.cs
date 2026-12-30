@@ -25,7 +25,7 @@ namespace MouseScan.Mac;
 /// Die Mac-App: verdrahtet Taster → Filter → Zustandsautomaten → Ausgabe und Oberfläche – wie App.cs unter Windows.
 /// Koordinaten für Klicks und Bedienflächen sind Punkte, Ursprung oben links am Hauptbildschirm.
 /// </summary>
-internal sealed class MacApp : Application
+internal sealed partial class MacApp : Application
 {
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly SwitchFilter _filter = new();
@@ -112,7 +112,9 @@ internal sealed class MacApp : Application
         _settings = AppSettings.Load(AppPaths.SettingsFile);
         _predictor.LoadBuiltIn();
         _predictor.LoadUserWords(AppPaths.UserWordsFile);
-        _layouts = LayoutStore.LoadAll(AppPaths.LayoutsDir);
+        _layouts = LayoutStore.LoadAll(AppPaths.LayoutsDir, out var problems);
+        LayoutProblems = problems;
+        foreach (var p in problems) Log.Info("Tastatur: " + p);
         _programs = new MacPrograms(Path.Combine(AppPaths.DataDir, "programme.json"));
 
         var kb = new KeyboardController(_settings, LayoutStore.For(_layouts, _settings.Keyboard), _predictor) { Layers = _layouts };
@@ -137,13 +139,15 @@ internal sealed class MacApp : Application
         _tap.HotkeySettings += ShowSettings;
         _tap.Configure(_settings);
         _tap.Start();
+        StartControllers();
 
         if (_settings.Switch.EnablePipe)
         {
             _pipe = new PipeBridge();
-            _pipe.Command += cmd => Dispatcher.UIThread.Post(() => OnPipeCommand(cmd));
+            _pipe.Command += line => Dispatcher.UIThread.Post(() => _ext.Handle("pipe", SignalProtocol.Parse(line), Now));
             _pipe.Start();
         }
+        WatchLayouts();
 
         // Fenster
         _overlay = new ScanOverlayWindow { Scale = 1 };
@@ -194,6 +198,12 @@ internal sealed class MacApp : Application
             RequestFocusInfo();
             if (c == KeyCommand.Enter) _ = MaybeReturnToMouseAsync();
         };
+        kb.Hotkey += chord =>
+        {
+            if (!MacInput.Hotkey(chord)) Log.Info($"Tastenkürzel auf dem Mac nicht möglich: {chord}");
+            RequestFocusInfo();
+        };
+        kb.OpenUrl += OpenUrl;
         kb.Changed += () => _dirty = true;
         kb.Nav.Feedback += _fb.Play;
         kb.Morse.Feedback += _fb.Play;
@@ -252,6 +262,7 @@ internal sealed class MacApp : Application
         _filter.Tick(now);
         // Steckt ein Druck noch im Filter, laufen die Abläufe nur bis zu seinem Beginn – er kommt sonst zu spät.
         _ctl.Tick(_filter.ClockFor(now), Paused);
+        TickControllers(now);
 
         if ((DateTime.Now - _lastSecond).TotalSeconds >= 1)
         {
@@ -559,25 +570,29 @@ internal sealed class MacApp : Application
         _dirty = true;
     }
 
-    private void OnPipeCommand(string cmd)
+    /// <summary>Aufgabe von außen (Pipe, Netzwerk, seriell) oder von einem Controller.</summary>
+    private void OnExternalAction(string cmd)
     {
         switch (cmd)
         {
-            case "down": _tap.External(true); break;
-            case "up": _tap.External(false); break;
-            case "tap":
-                _tap.External(true);
-                int ms = Math.Max(80, _settings.Timing.DebounceMs + _settings.Timing.MinPressMs + 60);
-                DispatcherTimer.RunOnce(() => _tap.External(false), TimeSpan.FromMilliseconds(ms));
-                break;
             case "pause": TogglePause(); break;
             case "settings": ShowSettings(); break;
             case "mouse": _ctl.SetMode(AppMode.Desktop); break;
             case "keyboard": _ctl.SetMode(AppMode.Keyboard); break;
             case "sleep": _ctl.SetMode(AppMode.Sleep); break;
+            case "wake": _ctl.Wake(); break;
+            case "next": _ctl.Next(Now, Paused); break;
             case "setup": ShowFirstRun(switchKnown: true); break;
             case "quit": Quit(); break;
         }
+    }
+
+    /// <summary>Kurzer Tasterdruck von außen („tap“) – lang genug für die Prellunterdrückung.</summary>
+    private void ExternalTap()
+    {
+        _hub.External(true, Now);
+        int ms = Math.Max(80, _settings.Timing.DebounceMs + _settings.Timing.MinPressMs + 60);
+        DispatcherTimer.RunOnce(() => _hub.External(false, Now), TimeSpan.FromMilliseconds(ms));
     }
 
     private void ShowPermissions()
@@ -600,7 +615,7 @@ internal sealed class MacApp : Application
     private void ShowSettings()
     {
         if (_settingsWin != null) { MacSystem.Activate(); _settingsWin.Activate(); return; }
-        _settingsWin = new SettingsWindow(_settings.Clone(), _layouts, _hub, ApplySettings);
+        _settingsWin = new SettingsWindow(_settings.Clone(), _layouts, _hub, ApplySettings, _router, LayoutProblems);
         _settingsWin.Closed += (_, _) => { _settingsWin = null; _hub.ApplySettings(_settings); OnPauseChanged(); AfterDialog(); };
         OnPauseChanged();
         MacSystem.Activate();
@@ -650,6 +665,7 @@ internal sealed class MacApp : Application
         _ctl.Desktop.Settings = _settings;
         _ctl.Desktop.Reset();
         _hub.ApplySettings(_settings);
+        ApplyControllerSettings();
         ApplyFilterSettings();
         _dock.ApplyTheme(Views.Theme.For(_settings));
         MacAutostart.Sync(_settings.General.Autostart);
@@ -740,6 +756,7 @@ internal sealed class MacApp : Application
         SaveWords();
         _tap.Dispose();
         _pipe?.Dispose();
+        StopControllers();
         _fb.Dispose();
         _tray.IsVisible = false;
         Log.Info("Beendet");

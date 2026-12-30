@@ -4,7 +4,8 @@ namespace MouseScan.App.Services;
 
 /// <summary>
 /// Lokale Schnittstelle für andere Programme (nur aktueller Benutzer, nicht übers Netz).
-/// Zeilenbasiertes Protokoll: down | up | tap | pause | settings | mouse | keyboard | sleep
+/// Zeilenbasiertes Protokoll (siehe <see cref="MouseScan.Core.Input.SignalProtocol"/>): down | up | tap | pause |
+/// settings | mouse | keyboard | sleep | next | &lt;name&gt; down|up|wert (eigene Geräte)
 ///
 /// Beispiele:
 ///   MouseScan.exe --signal tap
@@ -30,8 +31,8 @@ internal sealed class PipeBridge : IDisposable
                 string? line;
                 while ((line = await reader.ReadLineAsync(_cts.Token)) != null)
                 {
-                    var cmd = line.Trim().ToLowerInvariant();
-                    if (cmd.Length > 0 && cmd.Length < 32) Command?.Invoke(cmd);
+                    var cmd = line.Trim();
+                    if (cmd.Length > 0 && cmd.Length <= 200) Command?.Invoke(cmd);
                 }
             }
             catch (OperationCanceledException) { break; }

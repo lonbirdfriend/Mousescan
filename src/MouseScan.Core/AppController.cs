@@ -117,6 +117,14 @@ public sealed class AppController
         }
     }
 
+    /// <summary>Zwei-Taster-Scan: Markierung ein Feld weiter (in der Liste, die gerade läuft).</summary>
+    public bool Next(TimeSpan now, bool paused = false)
+    {
+        if (paused) return false;
+        var nav = Mode switch { AppMode.Keyboard => Keyboard.Nav, AppMode.Desktop => Desktop.Nav, _ => null };
+        return nav != null && nav.Advance(now);
+    }
+
     public void Tick(TimeSpan now, bool paused = false)
     {
         if (paused) return;

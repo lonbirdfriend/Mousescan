@@ -15,4 +15,8 @@
     <EmbeddedResource Include="Resources\**\*" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="System.IO.Ports" Version="11.0.1" />
+  </ItemGroup>
+
 </Project>
