@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -200,7 +200,7 @@ internal sealed class FirstRunWindow : Window
             {
                 _learning = false;
                 _lastActivity = DateTime.Now;
-                _wizard.OnLearned(l.Kind, l.Code, l.DisplayName, _clock());
+                _wizard.OnLearned(l, _clock());
                 // Sofort aktiv: Der Taster wird ab jetzt abgefangen und löst nichts anderes aus.
                 _hub.ApplySettings(_wizard.Settings);
                 if (!_done) EnsureLearning();

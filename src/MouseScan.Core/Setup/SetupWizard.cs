@@ -1,4 +1,4 @@
-using MouseScan.Core.Keyboard;
+﻿using MouseScan.Core.Keyboard;
 using MouseScan.Core.Mouse;
 using MouseScan.Core.Scanning;
 using MouseScan.Core.Settings;
@@ -153,7 +153,7 @@ public sealed record SetupOption(string Id, string Title, string Text, bool Curr
 /// das Tempo für jeden Bereich einzeln (mit Vorschau), die Reihenfolge der Menüeinträge, welche Einträge es gibt.
 ///
 /// Reine Zustandsmaschine ohne eigene Uhr; die Oberfläche ruft <see cref="Tick"/>, <see cref="OnPress"/> und
-/// <see cref="OnLearned"/> auf.
+/// <see cref="OnLearned(SwitchCapture, TimeSpan)"/> auf.
 /// </summary>
 public sealed class SetupWizard
 {
@@ -162,7 +162,7 @@ public sealed class SetupWizard
 
     private static string SwitchKinds => OnMac
         ? "Jede Taste oder Maustaste (außer der linken)"
-        : "Jede Taste, Maustaste (außer der linken) oder Gamepad-Taste";
+        : "Jede Taste, Maustaste, Gamepad-Taste oder Taster-Box (USB oder COM)";
 
     /// <summary>So viele Felder passen auf eine Seite; längere Listen bekommen „Weitere …“.</summary>
     public const int PageSize = 8;
@@ -170,7 +170,7 @@ public sealed class SetupWizard
     private readonly bool _allowCancel;
     private List<SetupOption> _options = new();
     private List<SetupOption> _content = new(), _tail = new();
-    private (SwitchSourceKind Kind, int Code)? _candidate;
+    private SwitchCapture? _candidate;
     private TimeSpan _scanStart;
     private TimeSpan _enteredAt;
     /// <summary>Nach dem Ausprobieren zählt der Taster kurz nicht – wer noch übt, landet nicht gleich auf der nächsten Seite.</summary>
@@ -397,24 +397,19 @@ public sealed class SetupWizard
 
     /// <summary>Die Oberfläche hat einen Taster erkannt (nur im Schritt <see cref="SetupStep.Switch"/>).</summary>
     public void OnLearned(SwitchSourceKind kind, int code, string displayName, TimeSpan now)
+        => OnLearned(new SwitchCapture(kind, code, displayName), now);
+
+    /// <summary>Die Oberfläche hat einen Taster erkannt (nur im Schritt <see cref="SetupStep.Switch"/>) – auch Taster-Boxen und Geräte.</summary>
+    public void OnLearned(SwitchCapture learned, TimeSpan now)
     {
         if (Step != SetupStep.Switch || Result != SetupResult.Open) return;
-        bool confirmed = _candidate is { } c && c.Kind == kind && c.Code == code;
+        bool confirmed = _candidate is { } c && c.SameAs(learned);
         if (!confirmed)
         {
-            _candidate = (kind, code);
-            CandidateName = displayName;
-            Settings.Switch.Source = kind;
-            if (kind == SwitchSourceKind.Keyboard) Settings.Switch.VirtualKey = code;
-            if (kind == SwitchSourceKind.MouseButton) Settings.Switch.MouseButton = (MouseButtonKind)code;
-            if (kind == SwitchSourceKind.Gamepad) Settings.Switch.GamepadButtonMask = code;
-            Settings.Switch.DisplayName = displayName;
-            bool common = kind == SwitchSourceKind.Keyboard && code is 0x20 or 0x0D or 0x08;
-            bool rightMouse = kind == SwitchSourceKind.MouseButton && code == (int)MouseButtonKind.Right;
-            SwitchWarning = common
-                ? "Hinweis: Diese Taste wird dann auch auf der normalen Tastatur abgefangen. Wenn möglich das Taster-Interface auf F13–F24 umstellen."
-                : rightMouse ? "Hinweis: Die rechte Maustaste wird dann überall abgefangen (kein Kontextmenü mit der Maus)."
-                : "";
+            _candidate = learned;
+            CandidateName = learned.DisplayName;
+            Settings.Switch.Apply(learned);
+            SwitchWarning = SwitchSettings.WarningFor(learned);
             Feedback?.Invoke(FeedbackKind.Step);
             Announce?.Invoke("Erkannt. Zum Bestätigen noch einmal drücken.");
             Changed?.Invoke();

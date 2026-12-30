@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Windows.Input;
 using System.Windows.Threading;
 using MouseScan.App.Interop;
@@ -7,11 +7,11 @@ using MouseScan.Core.Settings;
 
 namespace MouseScan.App.Services;
 
-internal sealed record LearnedSwitch(SwitchSourceKind Kind, int Code, string DisplayName);
-
 /// <summary>
 /// Erfasst den Taster global – egal welches Programm im Vordergrund ist:
-/// Tastatur und Maus über Low-Level-Hooks, Gamepad/Xbox Adaptive Controller über XInput, andere Programme über die Pipe.
+/// Tastatur und Maus über Low-Level-Hooks, Gamepad/Xbox Adaptive Controller über XInput, beliebige USB-/Bluetooth-Geräte
+/// (Taster-Boxen, Joysticks, Herstellergeräte) über Raw Input, Taster an COM-Anschlüssen über die Steuerleitungen,
+/// andere Programme über die Pipe.
 ///
 /// Robustheit: Die Hooks laufen auf einem <b>eigenen Thread</b> mit eigener Nachrichtenschleife. Hängt die
 /// Oberfläche, entfernt Windows die Hooks deshalb nicht (Hook-Timeout). Zusätzlich werden sie regelmäßig neu
@@ -27,7 +27,7 @@ internal sealed class SwitchInputHub : IDisposable
     private readonly Native.LowLevelProc _kbProc;
     private readonly Native.LowLevelProc _mouseProc;
     private volatile AppSettings _settings;
-    private volatile Action<LearnedSwitch>? _learn;
+    private Action<SwitchCapture>? _learn;
     private Thread? _thread;
     private uint _threadId;
     private IntPtr _kbHook, _mouseHook;
@@ -44,7 +44,15 @@ internal sealed class SwitchInputHub : IDisposable
     private readonly HashSet<int> _extraKeysDown = new();
     private readonly HashSet<MouseButtonKind> _extraMouseDown = new();
     // nur auf dem UI-Thread
-    private bool _keyDown, _padDown, _pipeDown, _routedDown;
+    private bool _keyDown, _padDown, _pipeDown, _routedDown, _hidDown, _serialDown;
+    // Beliebige Geräte: HID auf dem Hook-Thread, COM auf eigenem Thread
+    private readonly RawHidInput _hid = new();
+    private readonly DeviceSignalLearner _hidLearner = new();
+    private bool _hidLearning, _hidHookDown;   // Hook-Thread
+    private volatile bool _hidReset;
+    private readonly SerialLineInput _serial = new();
+    private readonly DeviceSignalLearner _serialLearner = new();   // UI-Thread
+    private DateTime _nextHidScan = DateTime.MinValue;
     private readonly Dictionary<string, double> _padValues = new();
     private bool _xinputAvailable = true;
     private bool _padLearnArmed;
@@ -57,6 +65,8 @@ internal sealed class SwitchInputHub : IDisposable
         _clock = clock ?? (() => sw.Elapsed);
         _kbProc = KeyboardProc;
         _mouseProc = MouseProc;
+        _hid.Report += OnHidReport;
+        _serial.Lines += (port, lines) => _dispatcher.BeginInvoke(() => OnSerialLines(port, lines, _clock()), DispatcherPriority.Send);
     }
 
     /// <summary>Pausiert: Taster wird nicht unterdrückt (Assistierende können normal tippen).</summary>
@@ -118,10 +128,12 @@ internal sealed class SwitchInputHub : IDisposable
         {
             _threadId = GetCurrentThreadId();
             Install();
+            _hid.Create();
+            UpdateHid();
             ready.Set();
             while (GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
             {
-                if (msg.message == WM_APP_UPDATE) { UpdateMouseHook(); continue; }
+                if (msg.message == WM_APP_UPDATE) { UpdateMouseHook(); UpdateHid(); continue; }
                 if (msg.message == WM_APP_REINSTALL) { Install(); continue; }
                 TranslateMessage(ref msg);
                 DispatchMessage(ref msg);
@@ -132,6 +144,7 @@ internal sealed class SwitchInputHub : IDisposable
         _thread.SetApartmentState(ApartmentState.STA);
         _thread.Start();
         ready.Wait(3000);
+        UpdateSerial();
     }
 
     /// <summary>Watchdog: Hooks neu anmelden (nur wenn der Taster gerade nicht gedrückt ist).</summary>
@@ -143,26 +156,103 @@ internal sealed class SwitchInputHub : IDisposable
     public void ApplySettings(AppSettings s)
     {
         _settings = s;
-        _keyDown = _padDown = false;
+        _keyDown = _padDown = _hidDown = _serialDown = false;
+        _hidReset = true;
         Publish(_clock());
         PostThreadMessage(_threadId, WM_APP_UPDATE, IntPtr.Zero, IntPtr.Zero);
+        UpdateSerial();
     }
 
     /// <summary>
     /// Den nächsten Tasterdruck einlernen. Ein Taster, der gerade noch gehalten wird, zählt nicht – erst ein neuer Druck
     /// (sonst würde die Tastenwiederholung sofort „einlernen“).
     /// </summary>
-    public void BeginLearn(Action<LearnedSwitch> callback)
+    public void BeginLearn(Action<SwitchCapture> callback)
     {
         _padLearnArmed = false;
-        _learn = callback;
+        _serialLearner.Reset(_clock());
+        Volatile.Write(ref _learn, callback);
         PostThreadMessage(_threadId, WM_APP_UPDATE, IntPtr.Zero, IntPtr.Zero);
+        UpdateSerial();
     }
 
     public void CancelLearn()
     {
-        _learn = null;
+        Volatile.Write(ref _learn, null);
         PostThreadMessage(_threadId, WM_APP_UPDATE, IntPtr.Zero, IntPtr.Zero);
+        UpdateSerial();
+    }
+
+    private bool Learning => Volatile.Read(ref _learn) != null;
+
+    // ------------------------------------------------------------------ Beliebige Geräte (HID, COM)
+
+    /// <summary>Hook-Thread: welche HID-Geräte gelesen werden – beim Einlernen alle, sonst nur das eingestellte.</summary>
+    private void UpdateHid()
+    {
+        var sw = _settings.Switch;
+        if (Learning)
+        {
+            if (!_hidLearning) { _hidLearner.Reset(_clock()); _hidLearning = true; }
+            _hid.Update(_ => true);
+            return;
+        }
+        _hidLearning = false;
+        if (sw.Source == SwitchSourceKind.HidDevice && sw.Device.IsSet)
+        {
+            string key = sw.Device.Device;
+            _hid.Update(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase));
+        }
+        else _hid.Update(null);
+    }
+
+    /// <summary>Hook-Thread: ein HID-Bericht.</summary>
+    private void OnHidReport(RawHidInput.DeviceInfo dev, ReadOnlyMemory<byte> report)
+    {
+        var now = _clock();
+        if (_hidLearning && Learning)
+        {
+            var found = _hidLearner.Feed(dev.Key, report.Span, dev.Numbered, now);
+            if (found != null)
+            {
+                found.DeviceName = dev.Name;
+                Log.Info($"Taster an HID-Gerät erkannt: {dev.Key} ({dev.Name}), Bericht {found.ReportLength} Bytes, Byte {found.ByteIndex}, Bit 0x{found.Mask:X2}{(found.ActiveLow ? ", gedrückt = 0" : "")}");
+                FinishLearn(new SwitchCapture(SwitchSourceKind.HidDevice, 0, found.Describe()) { Device = found });
+            }
+        }
+        var sw = _settings.Switch;
+        if (sw.Source != SwitchSourceKind.HidDevice) return;
+        if (_hidReset) { _hidReset = false; _hidHookDown = false; }
+        if (sw.Device.Read(dev.Key, report.Span) is not { } down || down == _hidHookDown) return;
+        _hidHookDown = down;
+        _dispatcher.BeginInvoke(() => { _hidDown = down; Publish(now); }, DispatcherPriority.Send);
+    }
+
+    /// <summary>UI-Thread: COM-Anschlüsse nur öffnen, wenn sie gebraucht werden.</summary>
+    private void UpdateSerial()
+    {
+        var sw = _settings.Switch;
+        string? port = sw.Source == SwitchSourceKind.SerialPort && sw.Device.IsSet ? sw.Device.Device : null;
+        _serial.Configure(Learning, port);
+    }
+
+    /// <summary>UI-Thread: Steuerleitungen eines COM-Anschlusses haben gewechselt.</summary>
+    private void OnSerialLines(string port, byte lines, TimeSpan now)
+    {
+        ReadOnlySpan<byte> report = stackalloc byte[] { lines };
+        if (Learning && _serialLearner.Feed(port, report, false, now) is { } found)
+        {
+            found.DeviceName = port;
+            Log.Info($"Taster am COM-Anschluss erkannt: {found.Describe()}");
+            var cb = Interlocked.Exchange(ref _learn, null);
+            PostThreadMessage(_threadId, WM_APP_UPDATE, IntPtr.Zero, IntPtr.Zero);
+            cb?.Invoke(new SwitchCapture(SwitchSourceKind.SerialPort, 0, found.Describe()) { Device = found });
+            UpdateSerial();
+        }
+        var sw = _settings.Switch;
+        if (sw.Source != SwitchSourceKind.SerialPort || sw.Device.Read(port, report) is not { } down) return;
+        _serialDown = down;
+        Publish(now);
     }
 
     /// <summary>Signal von außen (Named Pipe, Netzwerk, seriell).</summary>
@@ -177,7 +267,13 @@ internal sealed class SwitchInputHub : IDisposable
     {
         if (!_xinputAvailable) return;
         bool wantSignals = Router?.Wants("xinput:") == true;
-        bool wantPad = _settings.Switch.Source == SwitchSourceKind.Gamepad || _learn != null || wantSignals;
+        // Neu eingesteckte HID-Geräte gelegentlich nachmelden (beim Einlernen und bei einem Geräte-Taster).
+        if ((Learning || _settings.Switch.Source == SwitchSourceKind.HidDevice) && DateTime.UtcNow >= _nextHidScan)
+        {
+            _nextHidScan = DateTime.UtcNow.AddSeconds(3);
+            PostThreadMessage(_threadId, WM_APP_UPDATE, IntPtr.Zero, IntPtr.Zero);
+        }
+        bool wantPad = _settings.Switch.Source == SwitchSourceKind.Gamepad || Learning || wantSignals;
         if (!wantPad) return;
         int buttons = 0;
         var now = _clock();
@@ -197,16 +293,17 @@ internal sealed class SwitchInputHub : IDisposable
             return;
         }
 
-        var learn = _learn;
-        if (learn != null)
+        if (Learning)
         {
             // Erst wenn einmal nichts gedrückt war, gilt ein Druck als neu.
             if (!_padLearnArmed) { _padLearnArmed = buttons == 0; return; }
             if (buttons != 0)
             {
                 int bit = buttons & -buttons;
-                _learn = null;
-                learn(new LearnedSwitch(SwitchSourceKind.Gamepad, bit, $"Gamepad-Taste {GamepadName(bit)}"));
+                var learn = Interlocked.Exchange(ref _learn, null);
+                PostThreadMessage(_threadId, WM_APP_UPDATE, IntPtr.Zero, IntPtr.Zero);
+                UpdateSerial();
+                learn?.Invoke(new SwitchCapture(SwitchSourceKind.Gamepad, bit, $"Gamepad-Taste {GamepadName(bit)}"));
             }
             return;
         }
@@ -242,7 +339,7 @@ internal sealed class SwitchInputHub : IDisposable
 
     private void Publish(TimeSpan at)
     {
-        bool down = _keyDown || _padDown || _pipeDown || _routedDown;
+        bool down = _keyDown || _padDown || _pipeDown || _routedDown || _hidDown || _serialDown;
         if (down == RawDown) return;
         RawDown = down;
         RawSwitch?.Invoke(down, at);
@@ -269,12 +366,14 @@ internal sealed class SwitchInputHub : IDisposable
         _dispatcher.BeginInvoke(() => Signal?.Invoke(id, down ? 1 : 0, at), DispatcherPriority.Send);
     }
 
-    private void FinishLearn(LearnedSwitch l)
+    /// <summary>Hook-Thread: Einlernen abgeschlossen.</summary>
+    private void FinishLearn(SwitchCapture l)
     {
-        var cb = _learn;
-        _learn = null;
+        var cb = Interlocked.Exchange(ref _learn, null);
+        if (cb == null) return;
         UpdateMouseHook();
-        _dispatcher.BeginInvoke(() => cb?.Invoke(l));
+        UpdateHid();
+        _dispatcher.BeginInvoke(() => { UpdateSerial(); cb(l); });
     }
 
     // ------------------------------------------------------------------ Hooks (Hook-Thread)
@@ -299,7 +398,7 @@ internal sealed class SwitchInputHub : IDisposable
 
     private void UpdateMouseHook()
     {
-        bool need = _learn != null || _settings.Switch.Source == SwitchSourceKind.MouseButton || _learnSuppressMouseUp >= 0
+        bool need = Learning || _settings.Switch.Source == SwitchSourceKind.MouseButton || _learnSuppressMouseUp >= 0
                     || _boundMouse.Count > 0 || _reportAll;
         if (need && _mouseHook == IntPtr.Zero)
             _mouseHook = Native.SetWindowsHookEx(Native.WH_MOUSE_LL, _mouseProc, Native.GetModuleHandle(null), 0);
@@ -309,6 +408,9 @@ internal sealed class SwitchInputHub : IDisposable
             _mouseHook = IntPtr.Zero;
         }
     }
+
+    /// <summary>Von Touch oder Stift erzeugte Mausereignisse (Signatur 0xFF5157xx) sind kein Taster.</summary>
+    private static bool FromTouch(UIntPtr extra) => ((ulong)extra & 0xFFFFFF00) == 0xFF515700;
 
     private static bool IsModifier(int vk) => vk is 0x10 or 0x11 or 0x12 or 0xA0 or 0xA1 or 0xA2 or 0xA3 or 0xA4 or 0xA5 or 0x5B or 0x5C;
     /// <summary>Navigationstasten werden nicht als Taster eingelernt – sonst wäre die Einrichtung per Tastatur unmöglich.</summary>
@@ -345,16 +447,19 @@ internal sealed class SwitchInputHub : IDisposable
                 var sw = _settings.Switch;
                 // Wird der bisherige Taster noch gehalten, ist das seine Tastenwiederholung – kein neuer Druck.
                 bool stillHeld = _hookDown && sw.Source == SwitchSourceKind.Keyboard && vk == sw.VirtualKey;
-                if (_learn != null && down && !stillHeld && !IsModifier(vk) && !IsNavigationKey(vk) && !injected)
+                // Simulierte Tasten zählen beim Einlernen auch: So melden viele Taster-Boxen mit Hersteller-Software
+                // (z. B. DIPAX) den Taster. Dann gilt später nur die simulierte Taste – die echte Tastatur bleibt frei.
+                if (Learning && down && !stillHeld && !IsModifier(vk) && !IsNavigationKey(vk) && (!injected || sw.AcceptInjected))
                 {
                     _learnSuppressVk = vk;
                     _hookDown = false;
-                    FinishLearn(new LearnedSwitch(SwitchSourceKind.Keyboard, vk, KeyName(vk)));
+                    FinishLearn(new SwitchCapture(SwitchSourceKind.Keyboard, vk, injected ? $"{KeyName(vk)} (von Taster-Software)" : KeyName(vk))
+                        { Injected = injected });
                     return 1;
                 }
 
                 if (sw.Source == SwitchSourceKind.Keyboard && vk == sw.VirtualKey
-                    && (!injected || sw.AcceptInjected) && (down || up))
+                    && (!injected || sw.AcceptInjected) && (injected || !sw.OnlyInjected) && (down || up))
                 {
                     if (down != _hookDown)
                     {
@@ -403,12 +508,16 @@ internal sealed class SwitchInputHub : IDisposable
                 if (ev is { } e)
                 {
                     bool injected = (m.flags & Native.LLMHF_INJECTED) != 0;
-                    // Linke Maustaste wird nicht eingelernt – sonst wäre die Maus für Assistierende blockiert.
-                    if (_learn != null && e.down && e.btn != MouseButtonKind.Left && !injected)
+                    var swl = _settings.Switch;
+                    // Die echte linke Maustaste wird nicht eingelernt – sonst wäre die Maus für Assistierende blockiert.
+                    // Simuliert (Taster-Software, z. B. DIPAX ClickBox) geht sie: Dann zählt später nur der simulierte Klick.
+                    if (Learning && e.down && !injected && e.btn != MouseButtonKind.Left
+                        || Learning && e.down && injected && swl.AcceptInjected && !FromTouch(m.dwExtraInfo))
                     {
                         _learnSuppressMouseUp = (int)e.btn;
                         _hookDown = false;
-                        FinishLearn(new LearnedSwitch(SwitchSourceKind.MouseButton, (int)e.btn, MouseName(e.btn)));
+                        FinishLearn(new SwitchCapture(SwitchSourceKind.MouseButton, (int)e.btn,
+                            injected ? $"{MouseName(e.btn)} (von Taster-Software)" : MouseName(e.btn)) { Injected = injected });
                         return 1;
                     }
                     if (!e.down && (int)e.btn == _learnSuppressMouseUp)
@@ -418,7 +527,8 @@ internal sealed class SwitchInputHub : IDisposable
                         return 1;
                     }
                     var sw = _settings.Switch;
-                    if (sw.Source == SwitchSourceKind.MouseButton && e.btn == sw.MouseButton && (!injected || sw.AcceptInjected))
+                    if (sw.Source == SwitchSourceKind.MouseButton && e.btn == sw.MouseButton && (!injected || sw.AcceptInjected)
+                        && (injected || !sw.OnlyInjected))
                     {
                         if (e.down != _hookDown)
                         {
@@ -482,6 +592,7 @@ internal sealed class SwitchInputHub : IDisposable
 
     public void Dispose()
     {
+        _serial.Dispose();
         if (_threadId != 0) PostThreadMessage(_threadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
         _thread?.Join(1000);
     }

@@ -76,7 +76,7 @@ public sealed class AppSettings
     /// <summary>Hält Werte in sicheren Grenzen, damit eine Fehleingabe die Bedienung nicht unmöglich macht.</summary>
     public AppSettings Normalize()
     {
-        Switch ??= new(); Timing ??= new(); Keyboard ??= new(); Mouse ??= new();
+        Switch ??= new(); Switch.Device ??= new(); Timing ??= new(); Keyboard ??= new(); Mouse ??= new();
         Tempo ??= new(); Menus ??= new();
         Feedback ??= new(); General ??= new(); Update ??= new();
         if (SchemaVersion < 2)
@@ -158,7 +158,9 @@ public sealed class AppSettings
     }
 }
 
-public enum SwitchSourceKind { Keyboard, MouseButton, Gamepad }
+/// <summary>Woher der Taster kommt. <see cref="HidDevice"/> = beliebiges USB-/Bluetooth-Eingabegerät (Taster-Box, Joystick,
+/// Herstellergerät), <see cref="SerialPort"/> = Taster an den Steuerleitungen eines COM-Anschlusses.</summary>
+public enum SwitchSourceKind { Keyboard, MouseButton, Gamepad, HidDevice, SerialPort }
 public enum MouseButtonKind { Left, Right, Middle, X1, X2 }
 public enum StartMode { Mouse, Keyboard }
 
@@ -177,6 +179,50 @@ public sealed class SwitchSettings
     public bool AcceptInjected { get; set; } = true;
     /// <summary>Lokale Schnittstelle (Named Pipe) für andere Programme aktivieren.</summary>
     public bool EnablePipe { get; set; } = true;
+    /// <summary>
+    /// Nur simulierte Tastendrücke/Maustasten zählen – so senden Taster-Boxen mit Hersteller-Software (z. B. DIPAX).
+    /// Dieselbe Taste auf der echten Tastatur bzw. die echte Maus bleibt dann normal benutzbar.
+    /// </summary>
+    public bool OnlyInjected { get; set; }
+    /// <summary>Taster an einem USB-Gerät oder COM-Anschluss (Quelle <see cref="SwitchSourceKind.HidDevice"/> bzw. <see cref="SwitchSourceKind.SerialPort"/>).</summary>
+    public DeviceSignal Device { get; set; } = new();
+
+    /// <summary>Einen eingelernten Taster übernehmen.</summary>
+    public void Apply(SwitchCapture c)
+    {
+        Source = c.Kind;
+        if (c.Kind == SwitchSourceKind.Keyboard) VirtualKey = c.Code;
+        if (c.Kind == SwitchSourceKind.MouseButton) MouseButton = (MouseButtonKind)c.Code;
+        if (c.Kind == SwitchSourceKind.Gamepad) GamepadButtonMask = c.Code;
+        if (c.Device != null) Device = c.Device.Copy();
+        OnlyInjected = c.Injected && c.Kind is SwitchSourceKind.Keyboard or SwitchSourceKind.MouseButton;
+        DisplayName = c.DisplayName;
+    }
+
+    /// <summary>Hinweis zum eingelernten Taster (leer = alles gut).</summary>
+    public static string WarningFor(SwitchCapture c)
+    {
+        if (c.Injected) return "";
+        if (c.Kind == SwitchSourceKind.Keyboard && c.Code is 0x20 or 0x0D or 0x08)
+            return "Hinweis: Diese Taste wird dann auch auf der normalen Tastatur abgefangen. Wenn möglich das Taster-Interface auf F13–F24 umstellen.";
+        if (c.Kind == SwitchSourceKind.MouseButton && c.Code == (int)MouseButtonKind.Right)
+            return "Hinweis: Die rechte Maustaste wird dann überall abgefangen (kein Kontextmenü mit der Maus).";
+        return "";
+    }
+}
+
+/// <summary>Ein eingelernter Taster – egal von welchem Gerät.</summary>
+/// <param name="Code">Tastencode, Maustaste oder Gamepad-Bit; bei Geräten ohne Bedeutung.</param>
+public sealed record SwitchCapture(SwitchSourceKind Kind, int Code, string DisplayName)
+{
+    /// <summary>Kam von einem anderen Programm (z. B. Hersteller-Software einer Taster-Box).</summary>
+    public bool Injected { get; init; }
+    /// <summary>Gerät und Bit bei <see cref="SwitchSourceKind.HidDevice"/> und <see cref="SwitchSourceKind.SerialPort"/>.</summary>
+    public DeviceSignal? Device { get; init; }
+
+    /// <summary>Derselbe Taster (für „zum Bestätigen noch einmal drücken“)?</summary>
+    public bool SameAs(SwitchCapture o) => Kind == o.Kind && Code == o.Code && Injected == o.Injected
+        && (Device == null ? o.Device == null : o.Device != null && Device.SameAs(o.Device));
 }
 
 public sealed class TimingSettings

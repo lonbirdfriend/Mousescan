@@ -38,7 +38,7 @@ Ampelfarben), **QWERTZ** (die volle gewohnte Tastatur mit ⇧, Enter, ⌫ und So
   (Standard) und *Nur Tippen*
 - 🪟 **Nichts wird verdeckt** – die Leiste reserviert ihren Platz wie die Taskleiste, Mitschreibzeile fürs Eingabefeld;
   Menüs der Taskleiste (ausgeblendete Symbole, Kontextmenüs) liegen über der Leiste und sind normal bedienbar
-- 🔌 **Jeder Taster** – USB-Interface, Maustaste, Gamepad/Xbox Adaptive Controller, Software-Schalter (EyeCommander)
+- 🔌 **Jeder Taster** – USB-Interface, Taster-Box (auch ohne Treiber oder über Hersteller-Software wie DIPAX), Joystick, COM-Anschluss, Maustaste, Gamepad/Xbox Adaptive Controller, Software-Schalter (EyeCommander)
 - 🙈 **Ausblenden** – Taster lange halten blendet Mouse Scan aus (z. B. beim Film), ein Druck holt es zurück;
   bei Vollbild-Programmen geschieht das von selbst
 - 🎚 **Eigenes Tempo für jeden Bereich** – Hauptauswahl, Klick-Auswahl, Listen, Linien, Zeilen, Tasten, Buchstaben:
@@ -240,6 +240,13 @@ Auslösen markiert – noch einmal drücken (oder halten) stellt weiter.
 
 **Für Assistierende:** `Strg + linke Alt + P` Pause · `Strg + linke Alt + E` Einstellungen · Symbol im Infobereich.
 Tipp: Das Taster-Interface auf **F13–F24** stellen, dann bleibt die normale Tastatur frei.
+
+**Taster einlernen** (*Einrichtung* oder *Einstellungen → Taster*): Taster einmal drücken und loslassen – Mouse Scan
+findet ihn selbst. Das klappt mit Taster-Interfaces, die eine Taste oder Maustaste senden, mit Taster-Boxen, die über
+Hersteller-Software laufen (z. B. DIPAX – dann bleiben echte Tastatur und Maus frei, auch wenn die Box einen Linksklick
+sendet), mit beliebigen USB-/Bluetooth-Eingabegeräten und Joysticks ohne eigenen Treiber (der Taster ist dann ein
+„Eingang“ des Geräts) und mit Tastern an einem COM-Anschluss (Steuerleitungen CTS, DSR oder DCD). Meldet eine
+Taster-Box nichts beim ersten Druck, einfach noch einmal drücken.
 
 ## Eigene Tastaturen und weitere Geräte
 

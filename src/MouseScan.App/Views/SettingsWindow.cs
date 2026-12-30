@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -103,7 +103,8 @@ internal sealed partial class SettingsWindow : Window
     private UIElement BuildSwitch()
     {
         var p = Page("Welcher Taster bedient Mouse Scan?",
-            "Die meisten Taster-Interfaces (USB) senden eine Taste wie Leertaste oder Enter. Ebenso möglich: eine Maustaste, ein Gamepad oder der Xbox Adaptive Controller.");
+            "Einfach „Taster einlernen“ und den Taster drücken – Mouse Scan erkennt ihn von selbst: Tasten und Maustasten (auch von Taster-Software "
+            + "wie DIPAX), Gamepads und der Xbox Adaptive Controller, Taster-Boxen und Joysticks per USB oder Bluetooth und Taster am COM-Anschluss.");
 
         _switchName = new TextBlock { FontSize = 20, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center };
         _refresh.Add(() => _switchName.Text = _s.Switch.DisplayName);
@@ -111,20 +112,15 @@ internal sealed partial class SettingsWindow : Window
         var learn = Btn("Taster einlernen …", () => { });
         learn.Click += (_, _) =>
         {
-            learnStatus.Text = "Jetzt den Taster einmal drücken …";
+            learnStatus.Text = "Jetzt den Taster drücken und loslassen … (Taster-Boxen per USB oder COM: falls nichts passiert, noch einmal drücken)";
             _hub.BeginLearn(l =>
             {
-                _s.Switch.Source = l.Kind;
-                if (l.Kind == SwitchSourceKind.Keyboard) _s.Switch.VirtualKey = l.Code;
-                if (l.Kind == SwitchSourceKind.MouseButton) _s.Switch.MouseButton = (MouseButtonKind)l.Code;
-                if (l.Kind == SwitchSourceKind.Gamepad) _s.Switch.GamepadButtonMask = l.Code;
-                _s.Switch.DisplayName = l.DisplayName;
+                _s.Switch.Apply(l);
                 _hub.ApplySettings(_s);   // sofort aktiv: wird unterdrückt und löst im Dialog keine Knöpfe aus
-                bool common = l.Kind == SwitchSourceKind.Keyboard && l.Code is 0x20 or 0x0D or 0x08;
-                bool rightMouse = l.Kind == SwitchSourceKind.MouseButton && l.Code == (int)MouseButtonKind.Right;
+                string warn = SwitchSettings.WarningFor(l);
                 learnStatus.Text = $"Erkannt: {l.DisplayName}. Mit „Speichern“ übernehmen."
-                    + (common ? "\nHinweis: Diese Taste wird dann auch auf der normalen Tastatur abgefangen – besser F13–F24 am Interface einstellen." : "")
-                    + (rightMouse ? "\nHinweis: Die rechte Maustaste wird dann überall abgefangen – besser Maustaste 4/5 oder Mitte." : "");
+                    + (l.Injected ? "\nDer Taster kommt über eine Taster-Software – dieselbe Taste auf der echten Tastatur bzw. die echte Maus bleibt frei." : "")
+                    + (warn.Length > 0 ? "\n" + warn : "");
                 Refresh();
             });
         };
@@ -151,6 +147,8 @@ internal sealed partial class SettingsWindow : Window
             (SwitchSourceKind.Keyboard, "Tastatur-Taste"),
             (SwitchSourceKind.MouseButton, "Maustaste"),
             (SwitchSourceKind.Gamepad, "Gamepad / Xbox Adaptive Controller"),
+            (SwitchSourceKind.HidDevice, "USB-/Bluetooth-Gerät, Taster-Box (eingelernt)"),
+            (SwitchSourceKind.SerialPort, "COM-Anschluss (eingelernt)"),
         }, () => _s.Switch.Source, v => _s.Switch.Source = v);
         Combo(p, "Maustaste (falls Quelle = Maustaste)", new[]
         {
@@ -162,6 +160,9 @@ internal sealed partial class SettingsWindow : Window
         Check(p, "Simulierte Tastendrücke anderer Programme akzeptieren",
             "Nötig für Software-Schalter wie EyeCommander (Blinzeln), Kamera- oder Sprachschalter.",
             () => _s.Switch.AcceptInjected, v => _s.Switch.AcceptInjected = v);
+        Check(p, "Nur simulierte Tastendrücke zählen (Taster-Software)",
+            "Wird beim Einlernen automatisch gesetzt, wenn der Taster über Hersteller-Software kommt (z. B. DIPAX). Dieselbe Taste auf der echten Tastatur bzw. die echte Maus bleibt dann normal benutzbar.",
+            () => _s.Switch.OnlyInjected, v => _s.Switch.OnlyInjected = v);
         Check(p, "Schnittstelle für andere Programme (Named Pipe „MouseScan.Switch“)",
             "Erlaubt z. B. „MouseScan.exe --signal tap“, AutoHotkey, Stream Deck oder Arduino-Brücken. Nur lokal für diesen Benutzer. Änderung wirkt nach Neustart.",
             () => _s.Switch.EnablePipe, v => _s.Switch.EnablePipe = v);
