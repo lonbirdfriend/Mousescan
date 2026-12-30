@@ -70,6 +70,9 @@ public sealed class DesktopController
     private TimeSpan _phaseStart;
     private TimeSpan _fineStart;
     private double _coarse;
+    /// <summary>Eine der Linien wurde fein eingestellt: Dann zieht der Magnet nur noch ganz knapp – jede Stelle bleibt
+    /// erreichbar, auch direkt neben einem Knopf.</summary>
+    private bool _fineUsed;
     private int _fineDir = -1;
     private Action<TimeSpan>? _afterRelease;
     private bool _quiet;
@@ -240,6 +243,7 @@ public sealed class DesktopController
                 break;
             case DesktopPhase.FineX:
                 if (LongHold(now)) { Cancel(); break; }
+                if (now > _fineStart) _fineUsed = true;
                 FixedX = LineX;
                 Phase = DesktopPhase.SweepY;
                 _phaseStart = now;
@@ -250,6 +254,8 @@ public sealed class DesktopController
                 break;
             case DesktopPhase.FineY:
                 if (LongHold(now)) { Cancel(); break; }
+                if (now > _fineStart) _fineUsed = true;
+                UpdateHover();
                 if (ChoiceAhead) Aim(now);
                 else ExecuteAt(FixedX ?? 0, LineY);
                 break;
@@ -429,6 +435,7 @@ public sealed class DesktopController
         _phaseStart = now;
         FixedX = null;
         LineX = LineY = 0;
+        _fineUsed = false;
         HoverTarget = null;
         _pointer = null;
         _targets = null;
@@ -438,6 +445,16 @@ public sealed class DesktopController
 
     /// <summary>Beim Wählen der Scroll-Stelle zieht nichts an – dort zählt der Punkt selbst.</summary>
     private bool UseMagnet => Settings.Mouse.TargetMagnet && PendingClick != ClickKind.Point;
+
+    /// <summary>Umkreis des Magneten – nach der Feineinstellung (oder während sie läuft) nur noch ganz knapp.</summary>
+    private double MagnetRadius
+    {
+        get
+        {
+            bool fine = _fineUsed || (Phase == DesktopPhase.FineY && _now > _fineStart);
+            return fine ? Math.Min(Settings.Mouse.MagnetRadiusPx, TargetSnap.PreciseRadius) : Settings.Mouse.MagnetRadiusPx;
+        }
+    }
 
     // ------------------------------------------------------------------ Klick-Auswahl
 
@@ -532,7 +549,7 @@ public sealed class DesktopController
 
     private void ExecuteAt(double px, double py)
     {
-        var target = UseMagnet ? TargetSnap.Find(_targets, px, py, Settings.Mouse.MagnetRadiusPx) : null;
+        var target = UseMagnet ? TargetSnap.Find(_targets, px, py, MagnetRadius) : null;
         var (x, y) = TargetSnap.ClickPoint(target, px, py);
 
         if (PendingClick == ClickKind.Point)
@@ -564,7 +581,7 @@ public sealed class DesktopController
     {
         ScreenElement? t = null;
         if (UseMagnet && FixedX is { } fx && Phase is DesktopPhase.SweepY or DesktopPhase.FineY or DesktopPhase.Aimed or DesktopPhase.Choice)
-            t = TargetSnap.Find(_targets, fx, LineY, Settings.Mouse.MagnetRadiusPx);
+            t = TargetSnap.Find(_targets, fx, LineY, MagnetRadius);
         if (ReferenceEquals(t, HoverTarget)) return;
         HoverTarget = t;
         Changed?.Invoke();
