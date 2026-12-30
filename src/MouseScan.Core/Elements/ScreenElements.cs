@@ -40,8 +40,17 @@ public sealed record ScreenElement(string Name, string Kind, RectD Bounds, Eleme
 /// </summary>
 public static class TargetSnap
 {
-    /// <summary>Nur überschaubare Bedienflächen ziehen an – keine ganzen Seiten oder Textbereiche.</summary>
+    /// <summary>Nur überschaubare Bedienflächen ziehen von außen an – keine ganzen Seiten oder Textbereiche.</summary>
     public const double MaxWidth = 700, MaxHeight = 160;
+
+    /// <summary>Umkreis nach der Feineinstellung: Wer die Linie genau gestellt hat, meint genau diese Stelle.</summary>
+    public const double PreciseRadius = 6;
+
+    /// <summary>Eine ganze Fläche (Seite, Liste, großes Dokument) – breit UND hoch.</summary>
+    public static bool IsArea(ScreenElement e) => e.Bounds.W > MaxWidth && e.Bounds.H > MaxHeight;
+
+    /// <summary>Den Rahmen nur um überschaubare Ziele zeichnen – ein Rahmen um den halben Bildschirm hilft niemandem.</summary>
+    public static bool ShowsFrame(ScreenElement e) => !IsArea(e);
 
     /// <summary>Filtert unbrauchbare und doppelte Elemente.</summary>
     public static List<ScreenElement> Clean(IEnumerable<ScreenElement> raw, RectD screen, RectD? exclude = null)
@@ -68,10 +77,29 @@ public static class TargetSnap
         return kept;
     }
 
-    /// <summary>Die Bedienfläche, die am Punkt gemeint ist: die kleinste, in der er liegt, sonst die nächste im Umkreis.</summary>
+    /// <summary>
+    /// Die Bedienfläche, die am Punkt gemeint ist.
+    /// <list type="number">
+    /// <item>Liegt der Punkt in einer Bedienfläche, gilt die kleinste davon – egal wie breit oder hoch. Der Magnet zieht
+    /// nie aus einer Bedienfläche heraus: Sonst wären z. B. breite Adressleisten oder große Textfelder neben Knöpfen
+    /// und Tabs gar nicht zu treffen. Nur ganze Flächen (Seiten, große Listen) zählen hier nicht – außer es sind
+    /// Textfelder.</item>
+    /// <item>Sonst die nächste überschaubare Bedienfläche im Umkreis.</item>
+    /// </list>
+    /// </summary>
     public static ScreenElement? Find(IReadOnlyList<ScreenElement>? elements, double x, double y, double radius)
     {
         if (elements == null || elements.Count == 0) return null;
+
+        ScreenElement? inside = null;
+        foreach (var e in elements)
+        {
+            if (!e.Bounds.Contains(x, y)) continue;
+            if (IsArea(e) && e.Role != ElementRole.Text) continue;
+            if (inside == null || e.Bounds.Area < inside.Bounds.Area) inside = e;
+        }
+        if (inside != null) return inside;
+
         ScreenElement? best = null;
         double bestDist = double.MaxValue, bestArea = double.MaxValue;
         foreach (var e in elements)
@@ -79,7 +107,7 @@ public static class TargetSnap
             if (e.Bounds.W > MaxWidth || e.Bounds.H > MaxHeight) continue;
             double d = e.Bounds.DistanceTo(x, y);
             if (d > radius) continue;
-            // zuerst der Abstand (darin = 0), bei Gleichstand die kleinere Fläche (das genauere Ziel)
+            // zuerst der Abstand, bei Gleichstand die kleinere Fläche (das genauere Ziel)
             if (d < bestDist - 0.5 || (Math.Abs(d - bestDist) <= 0.5 && e.Bounds.Area < bestArea))
             {
                 best = e;

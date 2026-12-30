@@ -295,7 +295,7 @@ internal sealed partial class SettingsWindow : Window
         p.Children.Add(Small("Vorher: Doppelklick, Rechtsklick und Ziehen werden im Menü gewählt; nach der zweiten Linie wird sofort geklickt – ein Druck weniger je Klick."));
         Check(p, "Mauszeiger folgt der Linie (Hover)", "Der Mauszeiger läuft mit der zweiten Linie mit. Webseiten und Programme zeigen dann, was unter ihm liegt – Vorschaubilder, aufklappende Menüs, die Bedienleiste eines Videos.",
             () => _s.Mouse.HoverFollow, v => _s.Mouse.HoverFollow = v);
-        Check(p, "Ziel-Magnet", "Knöpfe, Links und Eingabefelder knapp neben dem gewählten Punkt werden umrahmt und sicher getroffen.", () => _s.Mouse.TargetMagnet, v => _s.Mouse.TargetMagnet = v);
+        Check(p, "Ziel-Magnet", "Knöpfe, Links und Eingabefelder knapp neben dem gewählten Punkt werden umrahmt und sicher getroffen. Liegt der Punkt schon in einem Feld, bleibt er dort. Nach dem Feinstellen einer Linie zieht der Magnet nur noch ganz knapp – so ist jede Stelle erreichbar.", () => _s.Mouse.TargetMagnet, v => _s.Mouse.TargetMagnet = v);
         Slider(p, "Scroll-Schritt", "So weit bewegt ein Schritt im Scroll-Modus die Seite (4 ≈ eine halbe Bildschirmseite).", 1, 12, 1, () => _s.Mouse.ScrollNotches, v => _s.Mouse.ScrollNotches = (int)v, v => $"{v:0}");
         Slider(p, "Linienstärke", null, 2, 16, 1, () => _s.Mouse.LineThickness, v => _s.Mouse.LineThickness = (int)v, v => $"{v:0} px");
 
