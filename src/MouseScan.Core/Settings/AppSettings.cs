@@ -151,6 +151,8 @@ public sealed class AppSettings
         Tempo.ListPercent = TempoSettings.Clamp(Tempo.ListPercent);
         Tempo.RowPercent = TempoSettings.Clamp(Tempo.RowPercent);
         Tempo.KeyPercent = TempoSettings.Clamp(Tempo.KeyPercent);
+        General.FallbackProgram = (General.FallbackProgram ?? "").Trim();
+        General.FallbackHoldMs = Math.Clamp(General.FallbackHoldMs, 2000, 20000);
         Menus.Normalize();
         Controllers ??= new();
         Controllers.Normalize();
@@ -465,6 +467,18 @@ public sealed class GeneralSettings
     public bool Autostart { get; set; } = false;
     /// <summary>Startet ein Programm im Vollbild (Film, Präsentation, Spiel), blendet sich Mouse Scan einmal von selbst aus.</summary>
     public bool HideOnFullscreen { get; set; } = true;
+    /// <summary>
+    /// Bisheriges Steuerprogramm (Pfad zu Programm oder Verknüpfung), leer = keins. Ist eins eingetragen, wechselt langes
+    /// Halten dorthin statt auszublenden: Es wird gestartet und Mouse Scan beendet – so kommt jede Person selbst zurück,
+    /// wenn mit Mouse Scan etwas noch nicht klappt.
+    /// </summary>
+    public string FallbackProgram { get; set; } = "";
+    /// <summary>So lange weiter halten, bis gewechselt wird – länger als beim Ausblenden, damit es nicht aus Versehen passiert.</summary>
+    public int FallbackHoldMs { get; set; } = 5000;
+
+    [JsonIgnore] public bool HasFallback => !string.IsNullOrWhiteSpace(FallbackProgram);
+    /// <summary>Anzeigename: Dateiname ohne Endung.</summary>
+    [JsonIgnore] public string FallbackName => HasFallback ? Path.GetFileNameWithoutExtension(FallbackProgram.Trim()) : "";
     public bool FirstRunDone { get; set; } = false;
 }
 
